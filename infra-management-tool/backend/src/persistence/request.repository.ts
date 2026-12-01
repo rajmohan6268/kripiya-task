@@ -1,0 +1,167 @@
+import { Pool } from 'pg';
+
+export interface CatalogBlueprint {
+  id: string;
+  name: string;
+  target: string;
+  description: string;
+  default_vcpu: number;
+  default_ram_gb: number;
+  default_disk_gb: number;
+  os_options: string[];
+  requires_approval_in_prod: boolean;
+}
+
+export interface InfraRequest {
+  id: number;
+  blueprint_id: string;
+  team_id: string;
+  requester_id: string;
+  requester_email: string;
+  vm_name: string;
+  environment: string;
+  target: string;
+  vcpu: number;
+  ram_gb: number;
+  disk_gb: number;
+  os: string;
+  status: string;
+  approver_id: string | null;
+  rejection_reason: string | null;
+  generated_hcl: string | null;
+  gitlab_pipeline_id: string | null;
+  gitlab_pipeline_url: string | null;
+  awx_job_id: string | null;
+  awx_job_url: string | null;
+  provisioned_ip: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RequestEvent {
+  id: number;
+  request_id: number;
+  stage: string;
+  status: string;
+  message: string;
+  created_at: string;
+}
+
+export class RequestRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async listBlueprints(): Promise<CatalogBlueprint[]> {
+    const res = await this.pool.query<CatalogBlueprint>(
+      'SELECT * FROM catalog_blueprints ORDER BY id',
+    );
+    return res.rows;
+  }
+
+  async getBlueprint(id: string): Promise<CatalogBlueprint | null> {
+    const res = await this.pool.query<CatalogBlueprint>(
+      'SELECT * FROM catalog_blueprints WHERE id = $1',
+      [id],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async createRequest(input: {
+    blueprintId: string;
+    teamId: string;
+    requesterId: string;
+    requesterEmail: string;
+    vmName: string;
+    environment: string;
+    target: string;
+    vcpu: number;
+    ramGb: number;
+    diskGb: number;
+    os: string;
+    status: string;
+    generatedHcl: string;
+  }): Promise<InfraRequest> {
+    const res = await this.pool.query<InfraRequest>(
+      `INSERT INTO infra_requests (
+        blueprint_id, team_id, requester_id, requester_email,
+        vm_name, environment, target, vcpu, ram_gb, disk_gb, os, status, generated_hcl
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      RETURNING *`,
+      [
+        input.blueprintId,
+        input.teamId,
+        input.requesterId,
+        input.requesterEmail,
+        input.vmName,
+        input.environment,
+        input.target,
+        input.vcpu,
+        input.ramGb,
+        input.diskGb,
+        input.os,
+        input.status,
+        input.generatedHcl,
+      ],
+    );
+    return res.rows[0];
+  }
+
+  async getRequest(id: number): Promise<InfraRequest | null> {
+    const res = await this.pool.query<InfraRequest>(
+      'SELECT * FROM infra_requests WHERE id = $1',
+      [id],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async listRequests(): Promise<InfraRequest[]> {
+    const res = await this.pool.query<InfraRequest>(
+      'SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT 100',
+    );
+    return res.rows;
+  }
+
+  async listEvents(requestId: number): Promise<RequestEvent[]> {
+    const res = await this.pool.query<RequestEvent>(
+      'SELECT * FROM request_events WHERE request_id = $1 ORDER BY id ASC',
+      [requestId],
+    );
+    return res.rows;
+  }
+
+  async addEvent(
+    requestId: number,
+    stage: string,
+    status: string,
+    message: string,
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO request_events (request_id, stage, status, message) VALUES ($1, $2, $3, $4)`,
+      [requestId, stage, status, message],
+    );
+  }
+
+  async updateStatus(
+    requestId: number,
+    fields: Partial<{
+      status: string;
+      approver_id: string | null;
+      rejection_reason: string | null;
+      gitlab_pipeline_id: string;
+      gitlab_pipeline_url: string;
+      awx_job_id: string;
+      awx_job_url: string;
+      provisioned_ip: string;
+    }>,
+  ): Promise<void> {
+    const keys = Object.keys(fields) as Array<keyof typeof fields>;
+    if (keys.length === 0) return;
+
+    const sets = keys.map((k, idx) => `${k} = $${idx + 2}`);
+    const values = keys.map((k) => fields[k]);
+    await this.pool.query(
+      `UPDATE infra_requests SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`,
+      [requestId, ...values],
+    );
+  }
+}

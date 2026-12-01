@@ -1,0 +1,63 @@
+import cors from '@fastify/cors';
+import Fastify from 'fastify';
+import { registerRoutes } from './api/routes';
+import { getConfig } from './config/env';
+import { AwxClient } from './integrations/awx.client';
+import { GitLabClient } from './integrations/gitlab.client';
+import {
+  createProvisionQueue,
+  createProvisionWorker,
+  createRedisConnection,
+} from './jobs/orchestrator';
+import { createDbPool, runMigrationsAndSeed } from './persistence/db';
+import { RequestRepository } from './persistence/request.repository';
+import { QuotaService } from './quotas/quota.service';
+
+async function bootstrap(): Promise<void> {
+  const config = getConfig();
+  const app = Fastify({ logger: { level: config.LOG_LEVEL } });
+  await app.register(cors, { origin: true });
+
+  const pool = createDbPool(config.DATABASE_URL);
+  await runMigrationsAndSeed(pool);
+
+  const repository = new RequestRepository(pool);
+  const quotaService = new QuotaService(pool);
+  const gitlab = new GitLabClient(config);
+  const awx = new AwxClient(config);
+
+  const redis = createRedisConnection(config.REDIS_URL);
+  const provisionQueue = createProvisionQueue(redis);
+  const worker = createProvisionWorker({
+    connection: redis,
+    repository,
+    quotaService,
+    gitlab,
+    awx,
+  });
+
+  worker.on('failed', (job, err) => {
+    app.log.error({ jobId: job?.id, err: err.message }, 'Provisioning job failed');
+  });
+
+  registerRoutes({ app, config, repository, quotaService, provisionQueue });
+
+  const shutdown = async () => {
+    await worker.close();
+    await provisionQueue.close();
+    await redis.quit();
+    await pool.end();
+    await app.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  await app.listen({ port: config.PORT, host: '0.0.0.0' });
+  app.log.info(`Infrastructure Management API listening on port ${config.PORT}`);
+}
+
+bootstrap().catch((err) => {
+  console.error('Fatal startup error:', err);
+  process.exit(1);
+});
