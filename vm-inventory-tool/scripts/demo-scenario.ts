@@ -1,4 +1,4 @@
-const API_URL = process.env.INVENTORY_API_URL ?? 'http://localhost:3000';
+const API_URL = process.env.INVENTORY_API_URL ?? 'http://localhost:3100';
 
 async function postJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, { method: 'POST' });
