@@ -1,0 +1,42 @@
+Hi Rajmohan,
+
+As part of the technical evaluation, please select any one of the projects listed below and develop a working prototype. The prototype should demonstrate the core functionality, architecture approach, and key workflows of the selected solution.
+
+Please share the following as part of your submission:
+
+Source code repository / code package
+Architecture diagram
+Deployment or setup instructions
+Brief demo document or presentation highlighting the implemented features
+Project
+
+What it does
+
+What you will build
+
+Example technologies
+
+VM Inventory Management Tool
+
+Regularly pulls VM data from AWS, Azure, GCP, Proxmox, and VMware, normalizes it, and syncs it into NetBox as the single source of truth
+
+Scheduled collectors per platform, a normalization model (hostname, IPs, OS, CPU/RAM/disk, tags, owner, power state, cluster/region), idempotent create/update/decommission sync to NetBox, drift and orphan reporting
+
+Node.js, Python, or Go; AWS/Azure/GCP SDKs; Proxmox VE and VMware vSphere APIs; NetBox REST/GraphQL API; PostgreSQL; Redis or RabbitMQ
+
+SSL Certificate Rotation Tool
+
+Discovers certificates, renews them through ACME before expiry, and deploys them to endpoints automatically
+
+ACME client pipeline (HTTP-01 and DNS-01 challenges), certificate inventory and expiry tracking, Ansible/AWX playbooks to deploy to web servers, load balancers, and appliances, alerting and audit trail
+
+ACME / Let's Encrypt or internal ACME CA, DNS provider APIs, Ansible/AWX, GitLab CI, secrets management
+
+Infrastructure Management Tool
+
+A self-service portal for provisioning and managing infrastructure in Proxmox and public cloud, similar to VMware vRealize Automation (Aria)
+
+Web front end with a service catalog and request forms, an API backend that generates Terraform/HCL, triggers GitLab pipelines and AWX jobs, tracks request state, and enforces approvals, quotas, and RBAC via SAML/LDAP
+
+React or Angular with TypeScript; Node.js, Python, or Go; Terraform; GitLab CI API; AWX API; Proxmox VE; PostgreSQL; message queue
+
