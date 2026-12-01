@@ -17,10 +17,9 @@ By default, all 5 collectors run in `mock` mode so the prototype works out of th
    curl http://localhost:3100/api/runs
    curl http://localhost:3100/api/vms
    ```
-
    - In `/api/runs`, verify `"mode": "live"` for `<provider>`.
    - Open NetBox at `http://localhost:8000` (`admin` / `admin`) → **Virtualization → Virtual Machines** to inspect the synced VM, IP, cluster, and `external_id`.
-   - _(Optional)_ Stop or terminate the VM in the cloud/hypervisor and re-run `curl -X POST http://localhost:3100/api/sync/<provider>` to verify NetBox transitions it to `offline` or `decommissioning`.
+   - *(Optional)* Stop or terminate the VM in the cloud/hypervisor and re-run `curl -X POST http://localhost:3100/api/sync/<provider>` to verify NetBox transitions it to `offline` or `decommissioning`.
 
 ---
 
@@ -96,7 +95,7 @@ By default, all 5 collectors run in `mock` mode so the prototype works out of th
 
 1. In Proxmox UI: **Datacenter → Permissions → API Tokens → Add**.
    - User: `root@pam` (or dedicated `inventory@pam` with `PVEAuditor` role)
-   - Token ID: `sync` (uncheck _Privilege Separation_ or grant `PVEAuditor` on `/`)
+   - Token ID: `sync` (uncheck *Privilege Separation* or grant `PVEAuditor` on `/`)
 2. Update `.env`:
    ```env
    COLLECTOR_MODE_PROXMOX=live
@@ -104,7 +103,7 @@ By default, all 5 collectors run in `mock` mode so the prototype works out of th
    PROXMOX_TOKEN_ID=inventory@pam!sync
    PROXMOX_TOKEN_SECRET=<SECRET_UUID>
    ```
-   _(If using a self-signed cert in a local lab, set `NODE_TLS_REJECT_UNAUTHORIZED=0` only in your local sandbox environment.)_
+   *(If using a self-signed cert in a local lab, set `NODE_TLS_REJECT_UNAUTHORIZED=0` only in your local sandbox environment.)*
 3. Restart `inventory-app` and trigger sync:
    ```bash
    docker compose up -d inventory-app
