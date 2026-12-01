@@ -6,16 +6,16 @@ Prototype plan for the **Infrastructure Management Tool** in `task`: a self-serv
 
 ## 1. Recommended Tech Stack
 
-- **Frontend:** React + TypeScript + Vite (`:5173` — Service Catalog, Dynamic Request Forms, Approval Queue, Quota Dashboard, Request State Timeline, Generated HCL Preview)
-- **Backend API:** Node.js + TypeScript (Fastify on `:3200`) — chosen over heavier frameworks for minimal boilerplate, fast container startup, explicit Zod validation, and direct control flow for RBAC, atomic PostgreSQL quota transactions, and BullMQ orchestration
-- **Queue & Async Workers:** Redis (`:6381`) + BullMQ (drives multi-stage provisioning state transitions & retries)
-- **Database:** PostgreSQL (`:5434` — catalog blueprints, requests, state transitions, quota allocations, audit log)
-- **IaC & Automation:**
-  - **Terraform / HCL Generator** (renders parameterized `main.tf` + `terraform.tfvars.json` per target: Proxmox VE, AWS EC2)
-  - **GitLab CI API** (`live` trigger/status polling + `mock` pipeline runner for zero-dependency local demos)
-  - **AWX / Ansible API** (`live` job template launch + `mock` post-provisioning playbook runner)
-- **Auth & RBAC:** SAML 2.0 / LDAP adapter (`live` LDAP/SAML IdP + `mock` demo role switcher for `requester`, `approver`, `admin` mapped to LDAP/SAML groups)
-- **Packaging:** Docker Compose (PostgreSQL + Redis + Backend API + Frontend Web UI)
+* **Frontend:** React + TypeScript + Vite (`:5173` — Service Catalog, Dynamic Request Forms, Approval Queue, Quota Dashboard, Request State Timeline, Generated HCL Preview)
+* **Backend API:** Node.js + TypeScript (Fastify on `:3200`) — chosen over heavier frameworks for minimal boilerplate, fast container startup, explicit Zod validation, and direct control flow for RBAC, atomic PostgreSQL quota transactions, and BullMQ orchestration
+* **Queue & Async Workers:** Redis (`:6381`) + BullMQ (drives multi-stage provisioning state transitions & retries)
+* **Database:** PostgreSQL (`:5434` — catalog blueprints, requests, state transitions, quota allocations, audit log)
+* **IaC & Automation:**
+  * **Terraform / HCL Generator** (renders parameterized `main.tf` + `terraform.tfvars.json` per target: Proxmox VE, AWS EC2)
+  * **GitLab CI API** (`live` trigger/status polling + `mock` pipeline runner for zero-dependency local demos)
+  * **AWX / Ansible API** (`live` job template launch + `mock` post-provisioning playbook runner)
+* **Auth & RBAC:** SAML 2.0 / LDAP adapter (`live` LDAP/SAML IdP + `mock` demo role switcher for `requester`, `approver`, `admin` mapped to LDAP/SAML groups)
+* **Packaging:** Docker Compose (PostgreSQL + Redis + Backend API + Frontend Web UI)
 
 ---
 
@@ -108,37 +108,32 @@ stateDiagram-v2
 ## 5. Phased Implementation Plan
 
 ### Phase 1: Infrastructure, DB Schema & Auth/RBAC (~2 hrs)
-
-- Set up `docker-compose.yml` (PostgreSQL, Redis, backend, frontend).
-- Create PostgreSQL tables: `teams`, `quotas`, `catalog_blueprints`, `infra_requests`, `request_events`, `provisioned_resources`.
-- Implement SAML/LDAP group-to-role mapping (`infra-admins` → `admin`, `infra-approvers` → `approver`, `developers` → `requester`) with a clean demo header/login switcher in `mock` mode and standard LDAP/SAML config in `live` mode.
+* Set up `docker-compose.yml` (PostgreSQL, Redis, backend, frontend).
+* Create PostgreSQL tables: `teams`, `quotas`, `catalog_blueprints`, `infra_requests`, `request_events`, `provisioned_resources`.
+* Implement SAML/LDAP group-to-role mapping (`infra-admins` → `admin`, `infra-approvers` → `approver`, `developers` → `requester`) with a clean demo header/login switcher in `mock` mode and standard LDAP/SAML config in `live` mode.
 
 ### Phase 2: Service Catalog, Quotas & Approval Policy (~2 hrs)
-
-- Seed 3 realistic catalog blueprints:
+* Seed 3 realistic catalog blueprints:
   1. **Proxmox Standard VM** (Ubuntu/Rocky, vCPU/RAM/Disk, VLAN/Node)
   2. **AWS EC2 App Instance** (Instance type, VPC/Subnet, EBS size, Environment)
   3. **Multi-Tier Web + DB Stack** (Proxmox or AWS, triggers manual approval)
-- Implement **Quota Engine**: atomic check & reservation (`used_vcpu + req_vcpu <= max_vcpu`, same for RAM, disk, VM count); release quota on rejection or destroy.
-- Implement **Approval Policy**: auto-approve `dev` requests within threshold; require `approver`/`admin` sign-off for `prod` or high-resource requests.
+* Implement **Quota Engine**: atomic check & reservation (`used_vcpu + req_vcpu <= max_vcpu`, same for RAM, disk, VM count); release quota on rejection or destroy.
+* Implement **Approval Policy**: auto-approve `dev` requests within threshold; require `approver`/`admin` sign-off for `prod` or high-resource requests.
 
 ### Phase 3: Terraform/HCL Generator + GitLab & AWX Orchestrator (~2.5–3 hrs)
-
-- Build `TerraformGenerator` producing valid, readable HCL (`main.tf` + `variables.tf` + `terraform.tfvars.json`) for Proxmox (`telmate/proxmox` or `bpg/proxmox`) and AWS (`hashicorp/aws`).
-- Build `GitLabClient` (`mock` + `live` pipeline trigger & status polling) and `AwxClient` (`mock` + `live` job template launch & status polling).
-- Wire BullMQ worker to advance request state (`PROVISIONING` → `CONFIGURING` → `COMPLETED`), persist step logs/events, and support **Day-2 Destroy** (releases quota + marks resource `DESTROYED`).
+* Build `TerraformGenerator` producing valid, readable HCL (`main.tf` + `variables.tf` + `terraform.tfvars.json`) for Proxmox (`telmate/proxmox` or `bpg/proxmox`) and AWS (`hashicorp/aws`).
+* Build `GitLabClient` (`mock` + `live` pipeline trigger & status polling) and `AwxClient` (`mock` + `live` job template launch & status polling).
+* Wire BullMQ worker to advance request state (`PROVISIONING` → `CONFIGURING` → `COMPLETED`), persist step logs/events, and support **Day-2 Destroy** (releases quota + marks resource `DESTROYED`).
 
 ### Phase 4: React + TypeScript Portal (~2.5–3 hrs)
-
-- **Service Catalog:** Cards + dynamic form with live quota impact preview.
-- **Requests & Timeline:** Step-by-step status tracker, generated HCL code viewer, GitLab/AWX execution log viewer, and Day-2 Destroy button.
-- **Approvals Queue:** Pending requests table with Approve/Reject actions (RBAC-guarded).
-- **Quotas & RBAC:** Visual progress bars per team + active user/role badge.
+* **Service Catalog:** Cards + dynamic form with live quota impact preview.
+* **Requests & Timeline:** Step-by-step status tracker, generated HCL code viewer, GitLab/AWX execution log viewer, and Day-2 Destroy button.
+* **Approvals Queue:** Pending requests table with Approve/Reject actions (RBAC-guarded).
+* **Quotas & RBAC:** Visual progress bars per team + active user/role badge.
 
 ### Phase 5: Tests, Docs & Demo Packaging (~1.5–2 hrs)
-
-- Integration tests covering: RBAC enforcement, quota exhaustion rejection, approval gate -> HCL generation -> GitLab/AWX state completion, and Day-2 destroy quota release.
-- Write `README.md`, `docs/architecture.md`, `docs/live-integrations.md`, and `docs/demo.md`.
+* Integration tests covering: RBAC enforcement, quota exhaustion rejection, approval gate -> HCL generation -> GitLab/AWX state completion, and Day-2 destroy quota release.
+* Write `README.md`, `docs/architecture.md`, `docs/live-integrations.md`, and `docs/demo.md`.
 
 ---
 
