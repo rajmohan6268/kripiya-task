@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: infra_portal
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: portal_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - infra_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d infra_portal"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PORT: 3200
+      DATABASE_URL: postgresql://portal:portal_password@postgres:5432/infra_portal
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3200:3200"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:3200
+    ports:
+      - "5173:5173"
+
+volumes:
+  infra_postgres_data:
