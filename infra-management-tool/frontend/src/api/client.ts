@@ -1,6 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3200';
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3200";
 
-export type Persona = 'requester' | 'approver' | 'admin';
+export type Persona = "requester" | "approver" | "admin";
 
 export interface AuthUser {
   id: string;
@@ -65,48 +65,70 @@ export interface RequestEvent {
   created_at: string;
 }
 
-async function apiFetch<T>(path: string, persona: Persona, init?: RequestInit): Promise<T> {
+async function apiFetch<T>(
+  path: string,
+  persona: Persona,
+  init?: RequestInit,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "x-demo-user": persona,
+  };
+  if (init?.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
-      'x-demo-user': persona,
+      ...headers,
       ...(init?.headers ?? {}),
     },
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.message ?? data.error ?? `Request failed (${res.status})`);
+    throw new Error(
+      data.message ?? data.error ?? `Request failed (${res.status})`,
+    );
   }
   return data as T;
 }
 
 export const api = {
-  getMe: (p: Persona) => apiFetch<AuthUser>('/api/me', p),
-  getCatalog: (p: Persona) => apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p),
-  getQuotas: (p: Persona) => apiFetch<{ quotas: TeamQuota[] }>('/api/quotas', p),
-  getRequests: (p: Persona) => apiFetch<{ requests: InfraRequest[] }>('/api/requests', p),
+  getMe: (p: Persona) => apiFetch<AuthUser>("/api/me", p),
+  getCatalog: (p: Persona) =>
+    apiFetch<{ blueprints: CatalogBlueprint[] }>("/api/catalog", p),
+  getQuotas: (p: Persona) =>
+    apiFetch<{ quotas: TeamQuota[] }>("/api/quotas", p),
+  getRequests: (p: Persona) =>
+    apiFetch<{ requests: InfraRequest[] }>("/api/requests", p),
   getRequestDetail: (p: Persona, id: number) =>
-    apiFetch<{ request: InfraRequest; events: RequestEvent[] }>(`/api/requests/${id}`, p),
+    apiFetch<{ request: InfraRequest; events: RequestEvent[] }>(
+      `/api/requests/${id}`,
+      p,
+    ),
   createRequest: (
     p: Persona,
     body: {
       blueprintId: string;
       vmName: string;
-      environment: 'dev' | 'staging' | 'prod';
+      environment: "dev" | "staging" | "prod";
       vcpu: number;
       ramGb: number;
       diskGb: number;
       os: string;
     },
-  ) => apiFetch<{ request: InfraRequest }>('/api/requests', p, { method: 'POST', body: JSON.stringify(body) }),
+  ) =>
+    apiFetch<{ request: InfraRequest }>("/api/requests", p, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   approveRequest: (p: Persona, id: number) =>
-    apiFetch(`/api/requests/${id}/approve`, p, { method: 'POST' }),
+    apiFetch(`/api/requests/${id}/approve`, p, { method: "POST" }),
   rejectRequest: (p: Persona, id: number, reason: string) =>
     apiFetch(`/api/requests/${id}/reject`, p, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ reason }),
     }),
   destroyRequest: (p: Persona, id: number) =>
-    apiFetch(`/api/requests/${id}/destroy`, p, { method: 'POST' }),
+    apiFetch(`/api/requests/${id}/destroy`, p, { method: "POST" }),
 };
