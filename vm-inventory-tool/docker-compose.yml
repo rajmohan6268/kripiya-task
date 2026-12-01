@@ -89,7 +89,7 @@ services:
       netbox:
         condition: service_healthy
     env_file:
-      - .env.example
+      - .env
     environment:
       DATABASE_URL: postgresql://inventory:inventory@app-postgres:5432/vm_inventory
       REDIS_URL: redis://app-redis:6379
