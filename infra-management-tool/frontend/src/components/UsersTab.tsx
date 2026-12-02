@@ -1,41 +1,47 @@
-import { AuthUser, Persona, PortalUser } from '../api/client';
+import { AuthUser, Persona, PortalUser, TeamQuota } from '../api/client';
 import { ActionButton } from './ActionButton';
 
 interface Props {
   user: AuthUser | null;
   users: PortalUser[];
+  quotas: TeamQuota[];
   newUsername: string;
   setNewUsername: (v: string) => void;
   newName: string;
   setNewName: (v: string) => void;
   newEmail: string;
   setNewEmail: (v: string) => void;
+  newTeamId: string;
+  setNewTeamId: (v: string) => void;
   newRole: Persona;
   setNewRole: (v: Persona) => void;
   newPassword: string;
   setNewPassword: (v: string) => void;
   busyAction: string | null;
   onCreateUser: (e: React.FormEvent) => void;
-  onRoleChange: (id: string, role: Persona) => void;
+  onUserUpdate: (id: string, patch: { role?: Persona; teamId?: string }) => void;
   onDeleteUser: (id: string) => void;
 }
 
 export function UsersTab({
   user,
   users,
+  quotas,
   newUsername,
   setNewUsername,
   newName,
   setNewName,
   newEmail,
   setNewEmail,
+  newTeamId,
+  setNewTeamId,
   newRole,
   setNewRole,
   newPassword,
   setNewPassword,
   busyAction,
   onCreateUser,
-  onRoleChange,
+  onUserUpdate,
   onDeleteUser,
 }: Props) {
   if (user?.role !== 'admin') {
@@ -82,6 +88,16 @@ export function UsersTab({
               placeholder="jane@example.com"
               required
             />
+          </label>
+          <label>
+            Team
+            <select value={newTeamId} onChange={(e) => setNewTeamId(e.target.value)}>
+              {quotas.map((q) => (
+                <option key={q.team_id} value={q.team_id}>
+                  {q.team_name} ({q.team_id})
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Role (SAML/LDAP Group)
@@ -131,12 +147,24 @@ export function UsersTab({
                 <td>{u.username}</td>
                 <td>{u.name}</td>
                 <td>{u.email}</td>
-                <td>{u.team_id}</td>
+                <td>
+                  <select
+                    value={u.team_id}
+                    disabled={busyAction === `update-user-${u.id}` || busyAction === `delete-user-${u.id}`}
+                    onChange={(e) => onUserUpdate(u.id, { teamId: e.target.value })}
+                  >
+                    {quotas.map((q) => (
+                      <option key={q.team_id} value={q.team_id}>
+                        {q.team_id}
+                      </option>
+                    ))}
+                  </select>
+                </td>
                 <td>
                   <select
                     value={u.role}
                     disabled={busyAction === `update-user-${u.id}` || busyAction === `delete-user-${u.id}`}
-                    onChange={(e) => onRoleChange(u.id, e.target.value as Persona)}
+                    onChange={(e) => onUserUpdate(u.id, { role: e.target.value as Persona })}
                   >
                     <option value="requester">requester</option>
                     <option value="approver">approver</option>

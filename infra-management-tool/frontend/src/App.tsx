@@ -36,6 +36,7 @@ export default function App() {
   const [newUsername, setNewUsername] = useState('');
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newTeamId, setNewTeamId] = useState('platform-dev');
   const [newRole, setNewRole] = useState<Persona>('requester');
   const [newPassword, setNewPassword] = useState('password123');
 
@@ -282,7 +283,7 @@ export default function App() {
     try {
       await api.createUser(
         persona,
-        { username: newUsername, name: newName, email: newEmail, teamId: 'platform-dev', role: newRole, password: newPassword },
+        { username: newUsername, name: newName, email: newEmail, teamId: newTeamId, role: newRole, password: newPassword },
         token,
       );
       setNewUsername('');
@@ -297,13 +298,13 @@ export default function App() {
     }
   }
 
-  async function handleRoleChange(id: string, role: Persona) {
+  async function handleUserUpdate(id: string, patch: { role?: Persona; teamId?: string }) {
     if (busyAction) return;
     setBanner(null);
     setBusyAction(`update-user-${id}`);
     try {
-      await api.updateUser(persona, id, { role }, token);
-      setBanner({ type: 'info', text: `Updated role for user ${id} to ${role}.` });
+      await api.updateUser(persona, id, patch, token);
+      setBanner({ type: 'info', text: `Updated user ${id}.` });
       await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
@@ -345,9 +346,39 @@ export default function App() {
     }
   }
 
+  async function handleCreateTeam(body: {
+    team_id: string;
+    team_name: string;
+    max_vms: number;
+    max_vcpu: number;
+    max_ram_gb: number;
+    max_disk_gb: number;
+  }): Promise<boolean> {
+    if (busyAction) return false;
+    setBanner(null);
+    setBusyAction('create-team');
+    try {
+      await api.createTeam(persona, body, token);
+      setBanner({ type: 'info', text: `Team '${body.team_name}' (${body.team_id}) created.` });
+      await refreshAll(false);
+      return true;
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+      return false;
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleUpdateQuota(
     teamId: string,
-    patch: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
+    patch: {
+      team_name?: string;
+      max_vms?: number;
+      max_vcpu?: number;
+      max_ram_gb?: number;
+      max_disk_gb?: number;
+    },
   ) {
     if (busyAction) return;
     setBanner(null);
@@ -355,6 +386,21 @@ export default function App() {
     try {
       await api.updateQuota(persona, teamId, patch, token);
       setBanner({ type: 'info', text: `Updated quota limits for team '${teamId}'.` });
+      await refreshAll(false);
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDeleteTeam(teamId: string) {
+    if (busyAction) return;
+    setBanner(null);
+    setBusyAction(`delete-team-${teamId}`);
+    try {
+      await api.deleteTeam(persona, teamId, token);
+      setBanner({ type: 'info', text: `Deleted team '${teamId}'.` });
       await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
@@ -481,7 +527,9 @@ export default function App() {
           quotas={quotas}
           auditLogs={auditLogs}
           busyAction={busyAction}
+          onCreateTeam={handleCreateTeam}
           onUpdateQuota={handleUpdateQuota}
+          onDeleteTeam={handleDeleteTeam}
         />
       )}
 
@@ -489,19 +537,22 @@ export default function App() {
         <UsersTab
           user={user}
           users={users}
+          quotas={quotas}
           newUsername={newUsername}
           setNewUsername={setNewUsername}
           newName={newName}
           setNewName={setNewName}
           newEmail={newEmail}
           setNewEmail={setNewEmail}
+          newTeamId={newTeamId}
+          setNewTeamId={setNewTeamId}
           newRole={newRole}
           setNewRole={setNewRole}
           newPassword={newPassword}
           setNewPassword={setNewPassword}
           busyAction={busyAction}
           onCreateUser={handleCreateUser}
-          onRoleChange={handleRoleChange}
+          onUserUpdate={handleUserUpdate}
           onDeleteUser={handleDeleteUser}
         />
       )}

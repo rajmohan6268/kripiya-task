@@ -7,25 +7,78 @@ interface Props {
   quotas: TeamQuota[];
   auditLogs: AuditLogEntry[];
   busyAction: string | null;
+  onCreateTeam: (body: {
+    team_id: string;
+    team_name: string;
+    max_vms: number;
+    max_vcpu: number;
+    max_ram_gb: number;
+    max_disk_gb: number;
+  }) => Promise<boolean>;
   onUpdateQuota: (
     teamId: string,
-    patch: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
+    patch: {
+      team_name?: string;
+      max_vms?: number;
+      max_vcpu?: number;
+      max_ram_gb?: number;
+      max_disk_gb?: number;
+    },
   ) => void;
+  onDeleteTeam: (teamId: string) => void;
 }
 
-export function QuotasTab({ user, quotas, auditLogs, busyAction, onUpdateQuota }: Props) {
+export function QuotasTab({
+  user,
+  quotas,
+  auditLogs,
+  busyAction,
+  onCreateTeam,
+  onUpdateQuota,
+  onDeleteTeam,
+}: Props) {
   const isAdmin = user?.role === 'admin';
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ max_vms: 6, max_vcpu: 24, max_ram_gb: 64, max_disk_gb: 500 });
+  const [draft, setDraft] = useState({
+    team_name: '',
+    max_vms: 6,
+    max_vcpu: 24,
+    max_ram_gb: 64,
+    max_disk_gb: 500,
+  });
+
+  const [newTeamId, setNewTeamId] = useState('');
+  const [newTeamName, setNewTeamName] = useState('');
+  const [newMaxVms, setNewMaxVms] = useState(5);
+  const [newMaxVcpu, setNewMaxVcpu] = useState(20);
+  const [newMaxRam, setNewMaxRam] = useState(64);
+  const [newMaxDisk, setNewMaxDisk] = useState(400);
 
   function startEdit(q: TeamQuota) {
     setEditingTeamId(q.team_id);
     setDraft({
+      team_name: q.team_name,
       max_vms: q.max_vms,
       max_vcpu: q.max_vcpu,
       max_ram_gb: q.max_ram_gb,
       max_disk_gb: q.max_disk_gb,
     });
+  }
+
+  async function handleCreateSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const ok = await onCreateTeam({
+      team_id: newTeamId,
+      team_name: newTeamName,
+      max_vms: newMaxVms,
+      max_vcpu: newMaxVcpu,
+      max_ram_gb: newMaxRam,
+      max_disk_gb: newMaxDisk,
+    });
+    if (ok) {
+      setNewTeamId('');
+      setNewTeamName('');
+    }
   }
 
   return (
@@ -46,21 +99,111 @@ export function QuotasTab({ user, quotas, auditLogs, busyAction, onUpdateQuota }
         </div>
       )}
 
+      {isAdmin && (
+        <form className="card" onSubmit={handleCreateSubmit}>
+          <h3>Create Team &amp; Quota</h3>
+          <div className="form-grid">
+            <label>
+              Team ID (slug)
+              <input
+                value={newTeamId}
+                onChange={(e) => setNewTeamId(e.target.value)}
+                placeholder="qa-team"
+                required
+              />
+            </label>
+            <label>
+              Team Name
+              <input
+                value={newTeamName}
+                onChange={(e) => setNewTeamName(e.target.value)}
+                placeholder="QA Engineering"
+                required
+              />
+            </label>
+            <label>
+              Max VMs
+              <input
+                type="number"
+                min={1}
+                value={newMaxVms}
+                onChange={(e) => setNewMaxVms(Number(e.target.value))}
+              />
+            </label>
+            <label>
+              Max vCPU
+              <input
+                type="number"
+                min={1}
+                value={newMaxVcpu}
+                onChange={(e) => setNewMaxVcpu(Number(e.target.value))}
+              />
+            </label>
+            <label>
+              Max RAM (GB)
+              <input
+                type="number"
+                min={1}
+                value={newMaxRam}
+                onChange={(e) => setNewMaxRam(Number(e.target.value))}
+              />
+            </label>
+            <label>
+              Max Disk (GB)
+              <input
+                type="number"
+                min={10}
+                value={newMaxDisk}
+                onChange={(e) => setNewMaxDisk(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <ActionButton
+              type="submit"
+              loading={busyAction === 'create-team'}
+              loadingText="Creating Team..."
+            >
+              Create Team
+            </ActionButton>
+          </div>
+        </form>
+      )}
+
       <div className="grid">
         {quotas.map((q) => (
           <div key={q.team_id} className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <h3 style={{ margin: 0 }}>{q.team_name}</h3>
               {isAdmin && editingTeamId !== q.team_id && (
-                <button type="button" className="secondary" onClick={() => startEdit(q)}>
-                  Edit Limits
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" className="secondary" onClick={() => startEdit(q)}>
+                    Edit
+                  </button>
+                  <ActionButton
+                    type="button"
+                    className="danger"
+                    loading={busyAction === `delete-team-${q.team_id}`}
+                    loadingText="Deleting..."
+                    disabled={q.used_vms > 0}
+                    onClick={() => onDeleteTeam(q.team_id)}
+                  >
+                    Delete
+                  </ActionButton>
+                </div>
               )}
             </div>
             <p style={{ fontSize: 13, color: '#94a3b8' }}>Team ID: {q.team_id}</p>
 
             {editingTeamId === q.team_id ? (
               <div className="form-grid">
+                <label>
+                  Team Name
+                  <input
+                    value={draft.team_name}
+                    onChange={(e) => setDraft({ ...draft, team_name: e.target.value })}
+                  />
+                </label>
                 <label>
                   Max VMs
                   <input

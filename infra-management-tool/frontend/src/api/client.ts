@@ -114,6 +114,8 @@ const FIELD_LABELS: Record<string, string> = {
   max_vcpu: 'Max vCPU',
   max_ram_gb: 'Max RAM (GB)',
   max_disk_gb: 'Max Disk (GB)',
+  team_id: 'Team ID',
+  team_name: 'Team Name',
 };
 
 function formatIssue(issue: { path?: Array<string | number>; message?: string }): string {
@@ -178,10 +180,34 @@ export const api = {
     apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p, undefined, token),
   getQuotas: (p: Persona, token?: string | null) =>
     apiFetch<{ quotas: TeamQuota[] }>('/api/quotas', p, undefined, token),
+  createTeam: (
+    p: Persona,
+    body: {
+      team_id: string;
+      team_name: string;
+      max_vms: number;
+      max_vcpu: number;
+      max_ram_gb: number;
+      max_disk_gb: number;
+    },
+    token?: string | null,
+  ) =>
+    apiFetch<{ team: TeamQuota }>(
+      '/api/teams',
+      p,
+      { method: 'POST', body: JSON.stringify(body) },
+      token,
+    ),
   updateQuota: (
     p: Persona,
     teamId: string,
-    body: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
+    body: {
+      team_name?: string;
+      max_vms?: number;
+      max_vcpu?: number;
+      max_ram_gb?: number;
+      max_disk_gb?: number;
+    },
     token?: string | null,
   ) =>
     apiFetch<{ quota: TeamQuota }>(
@@ -190,6 +216,8 @@ export const api = {
       { method: 'PATCH', body: JSON.stringify(body) },
       token,
     ),
+  deleteTeam: (p: Persona, teamId: string, token?: string | null) =>
+    apiFetch(`/api/teams/${teamId}`, p, { method: 'DELETE' }, token),
   getRequests: (p: Persona, token?: string | null, limit = 25, offset = 0) =>
     apiFetch<{ requests: InfraRequest[]; total: number }>(
       `/api/requests?limit=${limit}&offset=${offset}`,

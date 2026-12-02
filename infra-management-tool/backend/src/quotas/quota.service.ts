@@ -35,9 +35,39 @@ export class QuotaService {
     return res.rows;
   }
 
+  async createTeam(input: {
+    team_id: string;
+    team_name: string;
+    max_vms: number;
+    max_vcpu: number;
+    max_ram_gb: number;
+    max_disk_gb: number;
+  }): Promise<TeamQuota> {
+    const res = await this.pool.query<TeamQuota>(
+      `INSERT INTO team_quotas (team_id, team_name, max_vms, max_vcpu, max_ram_gb, max_disk_gb)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        input.team_id.trim().toLowerCase(),
+        input.team_name.trim(),
+        input.max_vms,
+        input.max_vcpu,
+        input.max_ram_gb,
+        input.max_disk_gb,
+      ],
+    );
+    return res.rows[0];
+  }
+
   async updateQuota(
     teamId: string,
-    patch: Partial<{ max_vms: number; max_vcpu: number; max_ram_gb: number; max_disk_gb: number }>,
+    patch: Partial<{
+      team_name: string;
+      max_vms: number;
+      max_vcpu: number;
+      max_ram_gb: number;
+      max_disk_gb: number;
+    }>,
   ): Promise<TeamQuota | null> {
     const existingRes = await this.pool.query<TeamQuota>(
       'SELECT * FROM team_quotas WHERE team_id = $1',
@@ -46,6 +76,7 @@ export class QuotaService {
     const existing = existingRes.rows[0];
     if (!existing) return null;
 
+    const nextName = patch.team_name?.trim() || existing.team_name;
     const nextVms = patch.max_vms ?? existing.max_vms;
     const nextVcpu = patch.max_vcpu ?? existing.max_vcpu;
     const nextRam = patch.max_ram_gb ?? existing.max_ram_gb;
@@ -62,12 +93,30 @@ export class QuotaService {
 
     const res = await this.pool.query<TeamQuota>(
       `UPDATE team_quotas
-       SET max_vms = $2, max_vcpu = $3, max_ram_gb = $4, max_disk_gb = $5
+       SET team_name = $2, max_vms = $3, max_vcpu = $4, max_ram_gb = $5, max_disk_gb = $6
        WHERE team_id = $1
        RETURNING *`,
-      [teamId, nextVms, nextVcpu, nextRam, nextDisk],
+      [teamId, nextName, nextVms, nextVcpu, nextRam, nextDisk],
     );
     return res.rows[0] ?? null;
+  }
+
+  async deleteTeam(teamId: string): Promise<'deleted' | 'not_found' | 'in_use'> {
+    const existing = await this.pool.query('SELECT 1 FROM team_quotas WHERE team_id = $1', [
+      teamId,
+    ]);
+    if (existing.rows.length === 0) return 'not_found';
+
+    const [usersRef, reqsRef] = await Promise.all([
+      this.pool.query('SELECT 1 FROM portal_users WHERE team_id = $1 LIMIT 1', [teamId]),
+      this.pool.query('SELECT 1 FROM infra_requests WHERE team_id = $1 LIMIT 1', [teamId]),
+    ]);
+    if (usersRef.rows.length > 0 || reqsRef.rows.length > 0) {
+      return 'in_use';
+    }
+
+    await this.pool.query('DELETE FROM team_quotas WHERE team_id = $1', [teamId]);
+    return 'deleted';
   }
 
   /**

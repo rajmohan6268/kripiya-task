@@ -62,7 +62,21 @@ const updatePolicySchema = z.object({
   enabled: z.boolean().optional(),
 });
 
+const createTeamSchema = z.object({
+  team_id: z
+    .string()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9-]+$/, 'Team ID must use lowercase letters, numbers, and hyphens only'),
+  team_name: z.string().min(2).max(128),
+  max_vms: z.coerce.number().int().min(1).max(500),
+  max_vcpu: z.coerce.number().int().min(1).max(2000),
+  max_ram_gb: z.coerce.number().int().min(1).max(8192),
+  max_disk_gb: z.coerce.number().int().min(10).max(50000),
+});
+
 const updateQuotaSchema = z.object({
+  team_name: z.string().min(2).max(128).optional(),
   max_vms: z.coerce.number().int().min(1).max(500).optional(),
   max_vcpu: z.coerce.number().int().min(1).max(2000).optional(),
   max_ram_gb: z.coerce.number().int().min(1).max(8192).optional(),
@@ -179,6 +193,60 @@ export function registerRoutes(deps: {
     const quotas = await quotaService.listQuotas();
     return { quotas };
   });
+
+  app.post('/api/teams', { preHandler: adminGuard }, async (req, reply) => {
+    const parsed = createTeamSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid team payload', issues: parsed.error.issues });
+    }
+    try {
+      const team = await quotaService.createTeam(parsed.data);
+      const user = resolveAuthUser(req, config)!;
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'TEAM_CREATED',
+        resourceType: 'team_quota',
+        resourceId: team.team_id,
+        metadata: parsed.data,
+      });
+      return reply.status(201).send({ team });
+    } catch (err) {
+      return reply.status(409).send({
+        error: 'TeamCreateFailed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.delete<{ Params: { teamId: string } }>(
+    '/api/teams/:teamId',
+    { preHandler: adminGuard },
+    async (req, reply) => {
+      const result = await quotaService.deleteTeam(req.params.teamId);
+      if (result === 'not_found') {
+        return reply.status(404).send({ error: 'Team not found' });
+      }
+      if (result === 'in_use') {
+        return reply.status(409).send({
+          error: 'TeamInUse',
+          message: 'Cannot delete team while users or infrastructure requests are assigned to it.',
+        });
+      }
+
+      const user = resolveAuthUser(req, config)!;
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'TEAM_DELETED',
+        resourceType: 'team_quota',
+        resourceId: req.params.teamId,
+      });
+      return { ok: true, teamId: req.params.teamId };
+    },
+  );
 
   app.patch<{ Params: { teamId: string } }>(
     '/api/quotas/:teamId',
