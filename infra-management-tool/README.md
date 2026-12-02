@@ -6,12 +6,13 @@ A self-service infrastructure provisioning portal (similar to VMware vRealize Au
 
 ## Submission Deliverables
 
-| Deliverable | Location |
-| :--- | :--- |
-| **Source Code & Tests** | `backend/`, `frontend/` |
-| **Architecture Diagram & Justification** | [docs/architecture.md](docs/architecture.md) (also embedded below) |
-| **Deployment & Live Integration Guide** | This [README.md](README.md) & [docs/live-integrations.md](docs/live-integrations.md) |
-| **Demo Walkthrough** | Step-by-step section below |
+| Deliverable                                | Location                                                                                                                              |
+| :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| **Source Code & Tests**                    | `backend/`, `frontend/`                                                                                                               |
+| **Submission & Reviewer Guide (PDF + MD)** | [InfraPortal-Submission-Guide.pdf](InfraPortal-Submission-Guide.pdf) & [docs/SUBMISSION_GUIDE.md](docs/SUBMISSION_GUIDE.md)           |
+| **Architecture Diagram & Justification**   | [docs/architecture.md](docs/architecture.md) (also embedded below)                                                                    |
+| **Deployment & Live Integration Guide**    | This [README.md](README.md) & [docs/live-integrations.md](docs/live-integrations.md)                                                  |
+| **Demo Walkthrough**                       | Step-by-step section below                                                                                                            |
 
 ---
 
@@ -33,13 +34,13 @@ flowchart TB
 
 ## RBAC Matrix (SAML 2.0 / LDAP Group Mapping)
 
-| Seeded User | SAML/LDAP Group | Mapped Role | Allowed Actions | Blocked Actions (`403 Forbidden`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Rajmohan** (`rajmohan`) | `cn=developers,...` | `requester` | Browse catalog, submit requests, view HCL & timeline, view quotas & policies, **destroy own** `COMPLETED` VMs | Approve/reject requests; manage users or policies; destroy another user's VM |
-| **Ananya** (`ananya`) | `cn=infra-approvers,...` | `approver` | All `requester` actions + **Approve / Reject** `PENDING_APPROVAL` requests | Manage users or policies; destroy another user's VM |
-| **Vikram** (`vikram`) | `cn=infra-admins,...` | `admin` | Full access: **Users (Admin) CRUD**, **Approval Policies config**, **Audit Logs**, and **Destroy any** `COMPLETED` VM | — |
+| Seeded User               | SAML/LDAP Group          | Mapped Role | Allowed Actions                                                                                                       | Blocked Actions (`403 Forbidden`)                                            |
+| :------------------------ | :----------------------- | :---------- | :-------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
+| **Rajmohan** (`rajmohan`) | `cn=developers,...`      | `requester` | Browse catalog, submit requests, view HCL & timeline, view quotas & policies, **destroy own** `COMPLETED` VMs         | Approve/reject requests; manage users or policies; destroy another user's VM |
+| **Ananya** (`ananya`)     | `cn=infra-approvers,...` | `approver`  | All `requester` actions + **Approve / Reject** `PENDING_APPROVAL` requests                                            | Manage users or policies; destroy another user's VM                          |
+| **Vikram** (`vikram`)     | `cn=infra-admins,...`    | `admin`     | Full access: **Users (Admin) CRUD**, **Approval Policies config**, **Audit Logs**, and **Destroy any** `COMPLETED` VM | —                                                                            |
 
-*(Default seeded password for all 3 LDAP users in `mock` mode: `password123`, stored as salted `scrypt` hashes in PostgreSQL.)*
+_(Default seeded password for all 3 LDAP users in `mock` mode: `password123`, stored as salted `scrypt` hashes in PostgreSQL.)_
 
 ---
 
@@ -65,10 +66,12 @@ flowchart TB
 ## Reviewer Step-by-Step Setup & Evaluation
 
 ### Prerequisites
+
 - **Node.js** `>= 20` (tested on `v22`)
 - **Docker** & **Docker Compose**
 
 ### 1. Run Backend Typecheck, Unit Tests & Frontend Build
+
 ```bash
 cd backend
 npm install
@@ -79,33 +82,37 @@ cd ../frontend
 npm install
 npm run build
 ```
+
 Expected: Backend TypeScript check + `6` Vitest tests pass (`RBAC`, `SAML/LDAP`, `scrypt` password hashing, `Approval Policies`, `Terraform HCL Generation`), and Frontend Vite build succeeds.
 
 ### 2. Start the Full Stack
+
 ```bash
 cd ..
 cp .env.example .env
 docker compose up -d --build
 ```
+
 - **Web Portal:** `http://localhost:5173`
 - **Backend API:** `http://localhost:3200`
 
 ### 3. End-to-End Demo Walkthrough (`http://localhost:5173`)
+
 1. **Sign In (LDAP or SAML 2.0):**
    - On the **InfraPortal Sign In** screen, sign in as `rajmohan` / `password123` (or click **SAML SSO: Rajmohan (Requester)**).
 2. **Requester — Auto-Approved Dev Provisioning:**
-   - Select **Proxmox VE Standard VM**, keep `dev` (`2 vCPU, 4 GB RAM, 40 GB Disk`), and click **Generate HCL & Submit Request**.
-   - Watch status advance `PROVISIONING` → `CONFIGURING` → `COMPLETED`, then click **Inspect** to view the execution timeline and generated HCL.
+   - Select **Proxmox VE Standard VM**, keep `dev` (`2 vCPU, 4 GB RAM, 40 GB Disk`, `7 days` lease), review the live **`$/mo` Cost Estimate** & **Policy Gate Preview**, and click **Generate HCL & Submit Request**.
+   - Watch status advance `PROVISIONING` → `CONFIGURING` → `COMPLETED`, then use **Search/Filter** and click **Inspect** to view the execution timeline, generated HCL, and **Download `main.tf`**.
 3. **Approver — Prod Approval Flow:**
    - Submit a **Public Cloud EC2 Instance** with environment `prod` (enters `PENDING_APPROVAL`).
    - Click **Logout** in the top header, sign in as **Ananya** (`ananya` / `password123` or SAML SSO), open **Approvals**, and click **Approve**.
-4. **Admin — Approval Policies, User CRUD & Audit Logs:**
+4. **Admin — Approval Policies, Quota Editor, User CRUD & Audit Logs:**
    - **Logout** and sign in as **Vikram** (`vikram` / `password123` or SAML SSO).
    - Open **Approvals** to edit environment rules (`auto` / `threshold` / `manual` and `Max Auto vCPU / RAM`).
+   - Open **Quotas & RBAC** to click **Edit Limits** on a team quota card and inspect the immutable **Audit Log**.
    - Open **Users (Admin)** to create, update roles, or delete users (new users can immediately sign in via LDAP).
-   - Open **Quotas & RBAC** to view team quota utilization bars and the immutable **Audit Log**.
-5. **Day-2 Destroy & Quota Reclaim:**
-   - Open **Requests** and click **Destroy** on any `COMPLETED` VM → status moves to `DESTROYED` and team quota is reclaimed.
+5. **Day-2 Lifecycle (Renew, Destroy & Auto-Reclaim):**
+   - Open **Requests** and click **Renew (+72h)** on a leased VM or **Destroy** on any `COMPLETED` VM → status moves to `DESTROYED` and team quota is reclaimed (expired leases are also auto-reclaimed every 60s).
 
 ---
 
