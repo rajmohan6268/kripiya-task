@@ -4,9 +4,18 @@
 
 ---
 
-## 1. Executive Summary
+## 1. Executive Summary & Live Cloud Demo
 
 **InfraPortal** is a self-service infrastructure provisioning and governance portal (modeled after VMware vRealize Automation / Aria) for **Proxmox VE** and **Public Cloud (AWS)**. It provides a React + TypeScript portal with 5 core modules (**Service Catalog**, **Requests**, **Approvals**, **Quotas & RBAC**, **Users (Admin)**), Terraform/HCL generation, GitLab CI and AWX orchestration, atomic team quota enforcement, configurable environment approval policies, Day-2 VM lease auto-reclaim, and RBAC via SAML 2.0 / LDAP.
+
+### Live Deployed Demo (Render + Upstash Redis + PostgreSQL)
+- **Web Portal:** https://infra-portal-ui.onrender.com/
+- **Backend API Health:** https://infra-portal-api.onrender.com/health
+- **Demo Credentials (Seeded Mock Data):**
+  - `rajmohan` / `password123` (`requester`)
+  - `ananya` / `password123` (`approver`)
+  - `vikram` / `password123` (`admin`)
+  - *(Note: Hosted on Render Free Tier—if the service has been idle for 15+ minutes, the first request may take ~30–50 seconds to wake up.)*
 
 ---
 
