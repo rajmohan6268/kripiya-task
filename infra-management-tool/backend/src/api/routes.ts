@@ -11,6 +11,7 @@ import {
   requireRole,
   resolveAuthUser,
   signSessionToken,
+  TokenDenylist,
 } from '../auth/rbac';
 import { AppConfig } from '../config/env';
 import { ProvisionJobData } from '../jobs/orchestrator';
@@ -60,10 +61,11 @@ export function registerRoutes(deps: {
   userRepository: UserRepository;
   quotaService: QuotaService;
   provisionQueue: Queue<ProvisionJobData>;
+  denylist?: TokenDenylist;
 }): void {
-  const { app, config, repository, userRepository, quotaService, provisionQueue } = deps;
-  const authGuard = requireAuth(config);
-  const adminGuard = requireRole(['admin'], config);
+  const { app, config, repository, userRepository, quotaService, provisionQueue, denylist } = deps;
+  const authGuard = requireAuth(config, denylist);
+  const adminGuard = requireRole(['admin'], config, denylist);
 
   app.get('/health', async () => ({ status: 'ok', authMode: config.AUTH_MODE, timestamp: new Date().toISOString() }));
 
@@ -130,6 +132,25 @@ export function registerRoutes(deps: {
         message: err instanceof Error ? err.message : 'Failed to parse SAML assertion',
       });
     }
+  });
+
+  app.post('/api/auth/logout', { preHandler: authGuard }, async (req) => {
+    const user = resolveAuthUser(req, config);
+    if (user?.jti && denylist) {
+      const ttl = user.exp ? Math.max(60, user.exp - Math.floor(Date.now() / 1000)) : 3600;
+      await denylist.revoke(user.jti, ttl);
+    }
+    if (user) {
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'USER_LOGOUT',
+        resourceType: 'session',
+        resourceId: user.jti ?? 'mock-session',
+      });
+    }
+    return { ok: true };
   });
 
   app.get('/api/me', { preHandler: authGuard }, async (req) => resolveAuthUser(req, config));
@@ -310,7 +331,7 @@ export function registerRoutes(deps: {
 
   app.post<{ Params: { id: string } }>(
     '/api/requests/:id/approve',
-    { preHandler: requireRole(['approver', 'admin'], config) },
+    { preHandler: requireRole(['approver', 'admin'], config, denylist) },
     async (req, reply) => {
       const user = resolveAuthUser(req, config)!;
       const id = Number(req.params.id);
@@ -338,7 +359,7 @@ export function registerRoutes(deps: {
 
   app.post<{ Params: { id: string }; Body: { reason?: string } }>(
     '/api/requests/:id/reject',
-    { preHandler: requireRole(['approver', 'admin'], config) },
+    { preHandler: requireRole(['approver', 'admin'], config, denylist) },
     async (req, reply) => {
       const user = resolveAuthUser(req, config)!;
       const id = Number(req.params.id);

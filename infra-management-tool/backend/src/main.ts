@@ -43,7 +43,14 @@ async function bootstrap(): Promise<void> {
     app.log.error({ jobId: job?.id, err: err.message }, 'Provisioning job failed');
   });
 
-  registerRoutes({ app, config, repository, userRepository, quotaService, provisionQueue });
+  const denylist = {
+    isRevoked: async (jti: string) => (await redis.exists(`revoked:jti:${jti}`)) === 1,
+    revoke: async (jti: string, ttlSeconds: number) => {
+      await redis.set(`revoked:jti:${jti}`, '1', 'EX', ttlSeconds);
+    },
+  };
+
+  registerRoutes({ app, config, repository, userRepository, quotaService, provisionQueue, denylist });
 
   const shutdown = async () => {
     await worker.close();

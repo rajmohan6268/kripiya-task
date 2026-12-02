@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { Client as LdapClient } from 'ldapts';
 import { AppConfig } from '../config/env';
@@ -61,11 +61,22 @@ export function mapGroupsToRole(groups: string[]): Role {
   return 'requester';
 }
 
+export interface TokenPayload extends AuthUser {
+  jti?: string;
+  exp?: number;
+}
+
+export interface TokenDenylist {
+  isRevoked(jti: string): Promise<boolean>;
+  revoke(jti: string, ttlSeconds: number): Promise<void>;
+}
+
 export function signSessionToken(user: AuthUser, secret: string, ttlSeconds = 3600): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const payload = Buffer.from(
     JSON.stringify({
       ...user,
+      jti: randomUUID(),
       exp: Math.floor(Date.now() / 1000) + ttlSeconds,
     }),
   ).toString('base64url');
@@ -73,7 +84,7 @@ export function signSessionToken(user: AuthUser, secret: string, ttlSeconds = 36
   return `${header}.${payload}.${sig}`;
 }
 
-export function verifySessionToken(token: string, secret: string): AuthUser | null {
+export function verifySessionToken(token: string, secret: string): TokenPayload | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [header, payload, sig] = parts;
@@ -85,21 +96,11 @@ export function verifySessionToken(token: string, secret: string): AuthUser | nu
     return null;
   }
 
-  const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as AuthUser & {
-    exp?: number;
-  };
+  const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as TokenPayload;
   if (parsed.exp && parsed.exp < Math.floor(Date.now() / 1000)) {
     return null;
   }
-  return {
-    id: parsed.id,
-    name: parsed.name,
-    email: parsed.email,
-    teamId: parsed.teamId,
-    groups: parsed.groups,
-    role: parsed.role,
-    authSource: parsed.authSource,
-  };
+  return parsed;
 }
 
 /**
@@ -217,7 +218,7 @@ export async function authenticateLdap(
   }
 }
 
-export function resolveAuthUser(req: FastifyRequest, config: AppConfig): AuthUser | null {
+export function resolveAuthUser(req: FastifyRequest, config: AppConfig): TokenPayload | null {
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice('Bearer '.length).trim();
@@ -239,7 +240,7 @@ export function resolveAuthUser(req: FastifyRequest, config: AppConfig): AuthUse
   return null;
 }
 
-export function requireAuth(config: AppConfig) {
+export function requireAuth(config: AppConfig, denylist?: TokenDenylist) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const user = resolveAuthUser(req, config);
     if (!user) {
@@ -248,14 +249,23 @@ export function requireAuth(config: AppConfig) {
         message: 'Valid Bearer token required (sign in via /api/auth/ldap/login or /api/auth/saml/callback)',
       });
     }
+    if (user.jti && denylist && (await denylist.isRevoked(user.jti))) {
+      return reply.status(401).send({
+        error: 'TokenRevoked',
+        message: 'Session has been logged out. Please sign in again.',
+      });
+    }
   };
 }
 
-export function requireRole(allowed: Role[], config: AppConfig) {
+export function requireRole(allowed: Role[], config: AppConfig, denylist?: TokenDenylist) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const user = resolveAuthUser(req, config);
     if (!user) {
       return reply.status(401).send({ error: 'Unauthorized', message: 'Authentication required' });
+    }
+    if (user.jti && denylist && (await denylist.isRevoked(user.jti))) {
+      return reply.status(401).send({ error: 'TokenRevoked', message: 'Session has been logged out.' });
     }
     if (!allowed.includes(user.role)) {
       return reply.status(403).send({

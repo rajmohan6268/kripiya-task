@@ -75,10 +75,12 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       team_id VARCHAR(64) NOT NULL REFERENCES team_quotas(team_id),
       groups JSONB NOT NULL,
       role VARCHAR(32) NOT NULL,
-      password VARCHAR(128) NOT NULL DEFAULT 'password123',
+      password TEXT NOT NULL DEFAULT 'password123',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE portal_users ALTER COLUMN password TYPE TEXT;
 
     CREATE TABLE IF NOT EXISTS audit_logs (
       id SERIAL PRIMARY KEY,
@@ -99,7 +101,10 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       ('platform-dev', 'Platform Engineering', 6, 24, 64, 500),
       ('core-prod', 'Core Production', 10, 48, 128, 1000)
     ON CONFLICT (team_id) DO NOTHING;
+  `);
 
+  await pool.query(
+    `
     INSERT INTO portal_users (id, username, name, email, team_id, groups, role, password)
     VALUES
       (

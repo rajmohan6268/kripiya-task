@@ -127,6 +127,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ samlResponse }),
     }),
+  logout: (p: Persona, token?: string | null) =>
+    apiFetch<{ ok: boolean }>('/api/auth/logout', p, { method: 'POST' }, token),
   getMe: (p: Persona, token?: string | null) => apiFetch<AuthUser>('/api/me', p, undefined, token),
   getCatalog: (p: Persona, token?: string | null) =>
     apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p, undefined, token),

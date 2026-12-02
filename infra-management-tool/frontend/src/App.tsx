@@ -12,6 +12,7 @@ import {
 } from './api/client';
 import { ApprovalsTab } from './components/ApprovalsTab';
 import { CatalogTab } from './components/CatalogTab';
+import { LoginScreen } from './components/LoginScreen';
 import { QuotasTab } from './components/QuotasTab';
 import { RequestsTab } from './components/RequestsTab';
 import { UsersTab } from './components/UsersTab';
@@ -20,7 +21,9 @@ type Tab = 'catalog' | 'requests' | 'approvals' | 'quotas' | 'users';
 
 export default function App() {
   const [persona, setPersona] = useState<Persona>('requester');
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(() =>
+    localStorage.getItem('infra_portal_token'),
+  );
   const [ldapUser, setLdapUser] = useState('ananya');
   const [ldapPass, setLdapPass] = useState('password123');
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -51,6 +54,7 @@ export default function App() {
   const [banner, setBanner] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
 
   async function refreshAll() {
+    if (!token) return;
     try {
       const [me, cat, q, reqs] = await Promise.all([
         api.getMe(persona, token),
@@ -80,7 +84,13 @@ export default function App() {
         setSelectedReq(await api.getRequestDetail(persona, selectedReq.request.id, token));
       }
     } catch (err) {
-      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.toLowerCase().includes('unauthorized') || message.toLowerCase().includes('logged out')) {
+        localStorage.removeItem('infra_portal_token');
+        setToken(null);
+        setUser(null);
+      }
+      setBanner({ type: 'error', text: message });
     }
   }
 
@@ -165,6 +175,7 @@ export default function App() {
     setBanner(null);
     try {
       const res = await api.ldapLogin(ldapUser, ldapPass);
+      localStorage.setItem('infra_portal_token', res.token);
       setToken(res.token);
       setBanner({ type: 'info', text: `Signed in via LDAP as ${res.user.name} (role: ${res.user.role}).` });
     } catch (err) {
@@ -172,16 +183,28 @@ export default function App() {
     }
   }
 
-  async function handleSampleSaml() {
+  async function handleSamlLogin(email: string, groupDn: string) {
     setBanner(null);
-    const sampleXml = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:Subject><saml:NameID>vikram@example.com</saml:NameID></saml:Subject><saml:AttributeStatement><saml:Attribute Name="memberOf"><saml:AttributeValue>cn=infra-admins,ou=groups,dc=example,dc=com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion></samlp:Response>`;
+    const sampleXml = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:Subject><saml:NameID>${email}</saml:NameID></saml:Subject><saml:AttributeStatement><saml:Attribute Name="memberOf"><saml:AttributeValue>${groupDn}</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion></samlp:Response>`;
     try {
       const res = await api.samlCallback(sampleXml);
+      localStorage.setItem('infra_portal_token', res.token);
       setToken(res.token);
       setBanner({ type: 'info', text: `Signed in via SAML 2.0 Assertion as ${res.user.email} (role: ${res.user.role}).` });
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
     }
+  }
+
+  async function handleLogout() {
+    try {
+      await api.logout(persona, token);
+    } catch {
+      // Ignore if token was already expired
+    }
+    localStorage.removeItem('infra_portal_token');
+    setToken(null);
+    setBanner({ type: 'info', text: 'Signed out and session token revoked.' });
   }
 
   async function handleCreateUser(e: React.FormEvent) {
@@ -227,6 +250,20 @@ export default function App() {
 
   const pendingApprovals = requests.filter((r) => r.status === 'PENDING_APPROVAL');
 
+  if (!token) {
+    return (
+      <LoginScreen
+        ldapUser={ldapUser}
+        setLdapUser={setLdapUser}
+        ldapPass={ldapPass}
+        setLdapPass={setLdapPass}
+        banner={banner}
+        onLdapLogin={handleLdapLogin}
+        onSamlLogin={handleSamlLogin}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -235,13 +272,15 @@ export default function App() {
           <p>Proxmox VE &amp; Public Cloud provisioning via Terraform, GitLab CI, and AWX</p>
         </div>
         <div className="persona-box">
-          <span>SAML/LDAP Demo Persona:</span>
-          <select value={persona} onChange={(e) => setPersona(e.target.value as Persona)}>
-            <option value="requester">Rajmohan (developers → requester)</option>
-            <option value="approver">Ananya (infra-approvers → approver)</option>
-            <option value="admin">Vikram (infra-admins → admin)</option>
-          </select>
+          {user && (
+            <span>
+              <strong>{user.name}</strong> ({user.authSource})
+            </span>
+          )}
           {user && <span className="badge">{user.role}</span>}
+          <button type="button" className="danger" onClick={handleLogout}>
+            Logout
+          </button>
         </div>
       </header>
 
@@ -304,21 +343,7 @@ export default function App() {
         />
       )}
 
-      {tab === 'quotas' && (
-        <QuotasTab
-          user={user}
-          quotas={quotas}
-          auditLogs={auditLogs}
-          ldapUser={ldapUser}
-          setLdapUser={setLdapUser}
-          ldapPass={ldapPass}
-          setLdapPass={setLdapPass}
-          token={token}
-          onLdapLogin={handleLdapLogin}
-          onSampleSaml={handleSampleSaml}
-          onClearToken={() => setToken(null)}
-        />
-      )}
+      {tab === 'quotas' && <QuotasTab user={user} quotas={quotas} auditLogs={auditLogs} />}
 
       {tab === 'users' && (
         <UsersTab
