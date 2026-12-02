@@ -6,12 +6,12 @@ A self-service infrastructure provisioning portal (similar to VMware vRealize Au
 
 ## Submission Deliverables
 
-| Deliverable                              | Location                                                                             |
-| :--------------------------------------- | :----------------------------------------------------------------------------------- |
-| **Source Code & Tests**                  | `backend/`, `frontend/`                                                              |
-| **Architecture Diagram & Justification** | [docs/architecture.md](docs/architecture.md) (also embedded below)                   |
-| **Deployment & Live Integration Guide**  | This [README.md](README.md) & [docs/live-integrations.md](docs/live-integrations.md) |
-| **Demo Walkthrough**                     | Step-by-step section below                                                           |
+| Deliverable | Location |
+| :--- | :--- |
+| **Source Code & Tests** | `backend/`, `frontend/` |
+| **Architecture Diagram & Justification** | [docs/architecture.md](docs/architecture.md) (also embedded below) |
+| **Deployment & Live Integration Guide** | This [README.md](README.md) & [docs/live-integrations.md](docs/live-integrations.md) |
+| **Demo Walkthrough** | Step-by-step section below |
 
 ---
 
@@ -33,13 +33,13 @@ flowchart TB
 
 ## RBAC Matrix (SAML 2.0 / LDAP Group Mapping)
 
-| Seeded User               | SAML/LDAP Group          | Mapped Role | Allowed Actions                                                                                                       | Blocked Actions (`403 Forbidden`)                                            |
-| :------------------------ | :----------------------- | :---------- | :-------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
-| **Rajmohan** (`rajmohan`) | `cn=developers,...`      | `requester` | Browse catalog, submit requests, view HCL & timeline, view quotas & policies, **destroy own** `COMPLETED` VMs         | Approve/reject requests; manage users or policies; destroy another user's VM |
-| **Ananya** (`ananya`)     | `cn=infra-approvers,...` | `approver`  | All `requester` actions + **Approve / Reject** `PENDING_APPROVAL` requests                                            | Manage users or policies; destroy another user's VM                          |
-| **Vikram** (`vikram`)     | `cn=infra-admins,...`    | `admin`     | Full access: **Users (Admin) CRUD**, **Approval Policies config**, **Audit Logs**, and **Destroy any** `COMPLETED` VM | —                                                                            |
+| Seeded User | SAML/LDAP Group | Mapped Role | Allowed Actions | Blocked Actions (`403 Forbidden`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rajmohan** (`rajmohan`) | `cn=developers,...` | `requester` | Browse catalog, submit requests, view HCL & timeline, view quotas & policies, **destroy own** `COMPLETED` VMs | Approve/reject requests; manage users or policies; destroy another user's VM |
+| **Ananya** (`ananya`) | `cn=infra-approvers,...` | `approver` | All `requester` actions + **Approve / Reject** `PENDING_APPROVAL` requests | Manage users or policies; destroy another user's VM |
+| **Vikram** (`vikram`) | `cn=infra-admins,...` | `admin` | Full access: **Users (Admin) CRUD**, **Approval Policies config**, **Audit Logs**, and **Destroy any** `COMPLETED` VM | — |
 
-_(Default seeded password for all 3 LDAP users in `mock` mode: `password123`, stored as salted `scrypt` hashes in PostgreSQL.)_
+*(Default seeded password for all 3 LDAP users in `mock` mode: `password123`, stored as salted `scrypt` hashes in PostgreSQL.)*
 
 ---
 
@@ -65,12 +65,10 @@ _(Default seeded password for all 3 LDAP users in `mock` mode: `password123`, st
 ## Reviewer Step-by-Step Setup & Evaluation
 
 ### Prerequisites
-
 - **Node.js** `>= 20` (tested on `v22`)
 - **Docker** & **Docker Compose**
 
 ### 1. Run Backend Typecheck, Unit Tests & Frontend Build
-
 ```bash
 cd backend
 npm install
@@ -81,22 +79,18 @@ cd ../frontend
 npm install
 npm run build
 ```
-
 Expected: Backend TypeScript check + `6` Vitest tests pass (`RBAC`, `SAML/LDAP`, `scrypt` password hashing, `Approval Policies`, `Terraform HCL Generation`), and Frontend Vite build succeeds.
 
 ### 2. Start the Full Stack
-
 ```bash
 cd ..
 cp .env.example .env
 docker compose up -d --build
 ```
-
 - **Web Portal:** `http://localhost:5173`
 - **Backend API:** `http://localhost:3200`
 
 ### 3. End-to-End Demo Walkthrough (`http://localhost:5173`)
-
 1. **Sign In (LDAP or SAML 2.0):**
    - On the **InfraPortal Sign In** screen, sign in as `rajmohan` / `password123` (or click **SAML SSO: Rajmohan (Requester)**).
 2. **Requester — Auto-Approved Dev Provisioning:**
