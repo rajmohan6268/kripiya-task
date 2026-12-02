@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   api,
+  ApprovalMode,
+  ApprovalPolicy,
   AuditLogEntry,
   AuthUser,
   CatalogBlueprint,
@@ -29,6 +31,7 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [users, setUsers] = useState<PortalUser[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [policies, setPolicies] = useState<ApprovalPolicy[]>([]);
   const [newUsername, setNewUsername] = useState('');
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -56,16 +59,18 @@ export default function App() {
   async function refreshAll() {
     if (!token) return;
     try {
-      const [me, cat, q, reqs] = await Promise.all([
+      const [me, cat, q, reqs, polRes] = await Promise.all([
         api.getMe(persona, token),
         api.getCatalog(persona, token),
         api.getQuotas(persona, token),
         api.getRequests(persona, token),
+        api.listApprovalPolicies(persona, token),
       ]);
       setUser(me);
       setBlueprints(cat.blueprints);
       setQuotas(q.quotas);
       setRequests(reqs.requests);
+      setPolicies(polRes.policies);
       if (me.role === 'admin') {
         const [uRes, aRes] = await Promise.all([
           api.listUsers(persona, token),
@@ -248,6 +253,28 @@ export default function App() {
     }
   }
 
+  async function handleUpdatePolicy(
+    id: number,
+    patch: {
+      mode?: ApprovalMode;
+      max_auto_vcpu?: number;
+      max_auto_ram_gb?: number;
+      enabled?: boolean;
+    },
+  ) {
+    setBanner(null);
+    try {
+      const res = await api.updateApprovalPolicy(persona, id, patch, token);
+      setBanner({
+        type: 'info',
+        text: `Updated '${res.policy.environment}' approval policy (${res.policy.mode}).`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   const pendingApprovals = requests.filter((r) => r.status === 'PENDING_APPROVAL');
 
   if (!token) {
@@ -337,9 +364,11 @@ export default function App() {
       {tab === 'approvals' && (
         <ApprovalsTab
           pendingApprovals={pendingApprovals}
+          policies={policies}
           role={user?.role ?? persona}
           onApprove={handleApprove}
           onReject={handleReject}
+          onUpdatePolicy={handleUpdatePolicy}
         />
       )}
 

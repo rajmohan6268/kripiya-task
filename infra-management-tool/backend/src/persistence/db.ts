@@ -93,6 +93,18 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS approval_policies (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(128) NOT NULL,
+      environment VARCHAR(16) NOT NULL UNIQUE,
+      mode VARCHAR(32) NOT NULL,
+      max_auto_vcpu INTEGER NOT NULL DEFAULT 4,
+      max_auto_ram_gb INTEGER NOT NULL DEFAULT 8,
+      approver_role VARCHAR(32) NOT NULL DEFAULT 'approver',
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 
   await pool.query(`
@@ -187,5 +199,12 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
         TRUE
       )
     ON CONFLICT (id) DO NOTHING;
+
+    INSERT INTO approval_policies (name, environment, mode, max_auto_vcpu, max_auto_ram_gb, approver_role, enabled)
+    VALUES
+      ('Dev Sandbox Auto-Approval', 'dev', 'threshold', 4, 8, 'approver', TRUE),
+      ('Staging Threshold Gate', 'staging', 'threshold', 4, 8, 'approver', TRUE),
+      ('Production Strict Approval', 'prod', 'manual', 0, 0, 'approver', TRUE)
+    ON CONFLICT (environment) DO NOTHING;
   `);
 }

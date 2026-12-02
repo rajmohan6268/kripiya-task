@@ -1,7 +1,7 @@
 import { Queue } from 'bullmq';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requiresManualApproval } from '../approvals/policy';
+import { evaluateApprovalPolicy } from '../approvals/policy';
 import { verifyPassword } from '../auth/password';
 import {
   authenticateLdap,
@@ -52,6 +52,13 @@ const updateUserSchema = z.object({
   name: z.string().min(2).max(128).optional(),
   teamId: z.string().min(1).optional(),
   role: z.enum(['requester', 'approver', 'admin']).optional(),
+});
+
+const updatePolicySchema = z.object({
+  mode: z.enum(['auto', 'threshold', 'manual']).optional(),
+  max_auto_vcpu: z.coerce.number().int().min(0).max(64).optional(),
+  max_auto_ram_gb: z.coerce.number().int().min(0).max(256).optional(),
+  enabled: z.boolean().optional(),
 });
 
 export function registerRoutes(deps: {
@@ -227,6 +234,38 @@ export function registerRoutes(deps: {
     return { logs };
   });
 
+  app.get('/api/approval-policies', { preHandler: authGuard }, async () => {
+    const policies = await repository.listApprovalPolicies();
+    return { policies };
+  });
+
+  app.patch<{ Params: { id: string } }>(
+    '/api/approval-policies/:id',
+    { preHandler: adminGuard },
+    async (req, reply) => {
+      const id = Number(req.params.id);
+      const parsed = updatePolicySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid policy payload', issues: parsed.error.issues });
+      }
+      const updated = await repository.updateApprovalPolicy(id, parsed.data);
+      if (!updated) return reply.status(404).send({ error: 'Approval policy not found' });
+
+      const user = resolveAuthUser(req, config)!;
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'APPROVAL_POLICY_UPDATED',
+        resourceType: 'approval_policy',
+        resourceId: String(id),
+        metadata: parsed.data,
+      });
+
+      return { policy: updated };
+    },
+  );
+
   app.get<{ Params: { id: string } }>(
     '/api/requests/:id',
     { preHandler: authGuard },
@@ -266,12 +305,9 @@ export function registerRoutes(deps: {
       throw err;
     }
 
-    const needsApproval = requiresManualApproval(
-      input.environment,
-      input.vcpu,
-      input.ramGb,
-      blueprint.requires_approval_in_prod,
-    );
+    const policy = await repository.getApprovalPolicyByEnvironment(input.environment);
+    const evaluation = evaluateApprovalPolicy(policy, input.environment, input.vcpu, input.ramGb);
+    const needsApproval = evaluation.requiresApproval;
     const initialStatus = needsApproval ? 'PENDING_APPROVAL' : 'PROVISIONING';
 
     const tempHcl = generateTerraformHcl(
@@ -317,9 +353,15 @@ export function registerRoutes(deps: {
         created.id,
         'approval_gate',
         'waiting',
-        'Awaiting approver sign-off (prod environment or high resource spec).',
+        evaluation.reason,
       );
     } else {
+      await repository.addEvent(
+        created.id,
+        'approval_gate',
+        'succeeded',
+        evaluation.reason,
+      );
       await provisionQueue.add(`provision-${created.id}`, {
         requestId: created.id,
         action: 'provision',

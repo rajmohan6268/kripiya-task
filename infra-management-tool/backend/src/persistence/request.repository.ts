@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { ApprovalMode, ApprovalPolicy } from '../approvals/policy';
 
 export interface CatalogBlueprint {
   id: string;
@@ -155,6 +156,57 @@ export class RequestRepository {
       [limit],
     );
     return res.rows;
+  }
+
+  async listApprovalPolicies(): Promise<ApprovalPolicy[]> {
+    const res = await this.pool.query<ApprovalPolicy>(
+      `SELECT * FROM approval_policies ORDER BY id ASC`,
+    );
+    return res.rows;
+  }
+
+  async getApprovalPolicyByEnvironment(environment: string): Promise<ApprovalPolicy | null> {
+    const res = await this.pool.query<ApprovalPolicy>(
+      `SELECT * FROM approval_policies WHERE environment = $1 LIMIT 1`,
+      [environment.toLowerCase()],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  async updateApprovalPolicy(
+    id: number,
+    patch: Partial<{
+      mode: ApprovalMode;
+      max_auto_vcpu: number;
+      max_auto_ram_gb: number;
+      enabled: boolean;
+    }>,
+  ): Promise<ApprovalPolicy | null> {
+    const existingRes = await this.pool.query<ApprovalPolicy>(
+      `SELECT * FROM approval_policies WHERE id = $1`,
+      [id],
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) return null;
+
+    const res = await this.pool.query<ApprovalPolicy>(
+      `UPDATE approval_policies
+       SET mode = $2,
+           max_auto_vcpu = $3,
+           max_auto_ram_gb = $4,
+           enabled = $5,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        patch.mode ?? existing.mode,
+        patch.max_auto_vcpu ?? existing.max_auto_vcpu,
+        patch.max_auto_ram_gb ?? existing.max_auto_ram_gb,
+        patch.enabled ?? existing.enabled,
+      ],
+    );
+    return res.rows[0] ?? null;
   }
 
   async listEvents(requestId: number): Promise<RequestEvent[]> {

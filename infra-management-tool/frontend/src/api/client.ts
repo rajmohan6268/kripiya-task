@@ -86,6 +86,19 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export type ApprovalMode = 'auto' | 'threshold' | 'manual';
+
+export interface ApprovalPolicy {
+  id: number;
+  name: string;
+  environment: string;
+  mode: ApprovalMode;
+  max_auto_vcpu: number;
+  max_auto_ram_gb: number;
+  approver_role: string;
+  enabled: boolean;
+}
+
 async function apiFetch<T>(
   path: string,
   persona: Persona,
@@ -143,6 +156,25 @@ export const api = {
     ),
   listAuditLogs: (p: Persona, token?: string | null) =>
     apiFetch<{ logs: AuditLogEntry[] }>('/api/audit-logs', p, undefined, token),
+  listApprovalPolicies: (p: Persona, token?: string | null) =>
+    apiFetch<{ policies: ApprovalPolicy[] }>('/api/approval-policies', p, undefined, token),
+  updateApprovalPolicy: (
+    p: Persona,
+    id: number,
+    body: {
+      mode?: ApprovalMode;
+      max_auto_vcpu?: number;
+      max_auto_ram_gb?: number;
+      enabled?: boolean;
+    },
+    token?: string | null,
+  ) =>
+    apiFetch<{ policy: ApprovalPolicy }>(
+      `/api/approval-policies/${id}`,
+      p,
+      { method: 'PATCH', body: JSON.stringify(body) },
+      token,
+    ),
   getRequestDetail: (p: Persona, id: number, token?: string | null) =>
     apiFetch<{ request: InfraRequest; events: RequestEvent[] }>(
       `/api/requests/${id}`,
