@@ -1,5 +1,5 @@
-import { Pool } from "pg";
-import { ApprovalMode, ApprovalPolicy } from "../approvals/policy";
+import { Pool } from 'pg';
+import { ApprovalMode, ApprovalPolicy } from '../approvals/policy';
 
 export interface CatalogBlueprint {
   id: string;
@@ -55,14 +55,14 @@ export class RequestRepository {
 
   async listBlueprints(): Promise<CatalogBlueprint[]> {
     const res = await this.pool.query<CatalogBlueprint>(
-      "SELECT * FROM catalog_blueprints ORDER BY id",
+      'SELECT * FROM catalog_blueprints ORDER BY id',
     );
     return res.rows;
   }
 
   async getBlueprint(id: string): Promise<CatalogBlueprint | null> {
     const res = await this.pool.query<CatalogBlueprint>(
-      "SELECT * FROM catalog_blueprints WHERE id = $1",
+      'SELECT * FROM catalog_blueprints WHERE id = $1',
       [id],
     );
     return res.rows[0] ?? null;
@@ -116,29 +116,21 @@ export class RequestRepository {
 
   async getRequest(id: number): Promise<InfraRequest | null> {
     const res = await this.pool.query<InfraRequest>(
-      "SELECT * FROM infra_requests WHERE id = $1",
+      'SELECT * FROM infra_requests WHERE id = $1',
       [id],
     );
     return res.rows[0] ?? null;
   }
 
-  async listRequests(
-    limit = 25,
-    offset = 0,
-  ): Promise<{ requests: InfraRequest[]; total: number }> {
+  async listRequests(limit = 25, offset = 0): Promise<{ requests: InfraRequest[]; total: number }> {
     const [rowsRes, countRes] = await Promise.all([
       this.pool.query<InfraRequest>(
-        "SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT $1 OFFSET $2",
+        'SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT $1 OFFSET $2',
         [limit, offset],
       ),
-      this.pool.query<{ count: string }>(
-        "SELECT COUNT(*)::text AS count FROM infra_requests",
-      ),
+      this.pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM infra_requests'),
     ]);
-    return {
-      requests: rowsRes.rows,
-      total: Number(countRes.rows[0]?.count ?? 0),
-    };
+    return { requests: rowsRes.rows, total: Number(countRes.rows[0]?.count ?? 0) };
   }
 
   async listExpiredActiveRequests(): Promise<InfraRequest[]> {
@@ -151,10 +143,7 @@ export class RequestRepository {
     return res.rows;
   }
 
-  async renewLease(
-    id: number,
-    additionalHours: number,
-  ): Promise<InfraRequest | null> {
+  async renewLease(id: number, additionalHours: number): Promise<InfraRequest | null> {
     const newExpiry = new Date(Date.now() + additionalHours * 3600 * 1000);
     const res = await this.pool.query<InfraRequest>(
       `UPDATE infra_requests
@@ -208,9 +197,7 @@ export class RequestRepository {
     return res.rows;
   }
 
-  async getApprovalPolicyByEnvironment(
-    environment: string,
-  ): Promise<ApprovalPolicy | null> {
+  async getApprovalPolicyByEnvironment(environment: string): Promise<ApprovalPolicy | null> {
     const res = await this.pool.query<ApprovalPolicy>(
       `SELECT * FROM approval_policies WHERE environment = $1 LIMIT 1`,
       [environment.toLowerCase()],
@@ -256,7 +243,7 @@ export class RequestRepository {
 
   async listEvents(requestId: number): Promise<RequestEvent[]> {
     const res = await this.pool.query<RequestEvent>(
-      "SELECT * FROM request_events WHERE request_id = $1 ORDER BY id ASC",
+      'SELECT * FROM request_events WHERE request_id = $1 ORDER BY id ASC',
       [requestId],
     );
     return res.rows;
@@ -293,7 +280,7 @@ export class RequestRepository {
     const sets = keys.map((k, idx) => `${k} = $${idx + 2}`);
     const values = keys.map((k) => fields[k]);
     await this.pool.query(
-      `UPDATE infra_requests SET ${sets.join(", ")}, updated_at = NOW() WHERE id = $1`,
+      `UPDATE infra_requests SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`,
       [requestId, ...values],
     );
   }
