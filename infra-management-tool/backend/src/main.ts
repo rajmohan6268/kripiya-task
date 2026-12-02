@@ -11,6 +11,7 @@ import {
 } from './jobs/orchestrator';
 import { createDbPool, runMigrationsAndSeed } from './persistence/db';
 import { RequestRepository } from './persistence/request.repository';
+import { UserRepository } from './persistence/user.repository';
 import { QuotaService } from './quotas/quota.service';
 
 async function bootstrap(): Promise<void> {
@@ -22,6 +23,7 @@ async function bootstrap(): Promise<void> {
   await runMigrationsAndSeed(pool);
 
   const repository = new RequestRepository(pool);
+  const userRepository = new UserRepository(pool);
   const quotaService = new QuotaService(pool);
   const gitlab = new GitLabClient(config);
   const awx = new AwxClient(config);
@@ -40,7 +42,7 @@ async function bootstrap(): Promise<void> {
     app.log.error({ jobId: job?.id, err: err.message }, 'Provisioning job failed');
   });
 
-  registerRoutes({ app, config, repository, quotaService, provisionQueue });
+  registerRoutes({ app, config, repository, userRepository, quotaService, provisionQueue });
 
   const shutdown = async () => {
     await worker.close();

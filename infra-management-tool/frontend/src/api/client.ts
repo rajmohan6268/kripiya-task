@@ -9,6 +9,7 @@ export interface AuthUser {
   teamId: string;
   groups: string[];
   role: Persona;
+  authSource?: 'saml-mock' | 'saml' | 'ldap';
 }
 
 export interface CatalogBlueprint {
@@ -65,10 +66,28 @@ export interface RequestEvent {
   created_at: string;
 }
 
-async function apiFetch<T>(path: string, persona: Persona, init?: RequestInit): Promise<T> {
+export interface PortalUser {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  team_id: string;
+  groups: string[];
+  role: Persona;
+}
+
+async function apiFetch<T>(
+  path: string,
+  persona: Persona,
+  init?: RequestInit,
+  token?: string | null,
+): Promise<T> {
   const headers: Record<string, string> = {
     'x-demo-user': persona,
   };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   if (init?.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -88,12 +107,30 @@ async function apiFetch<T>(path: string, persona: Persona, init?: RequestInit): 
 }
 
 export const api = {
-  getMe: (p: Persona) => apiFetch<AuthUser>('/api/me', p),
-  getCatalog: (p: Persona) => apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p),
-  getQuotas: (p: Persona) => apiFetch<{ quotas: TeamQuota[] }>('/api/quotas', p),
-  getRequests: (p: Persona) => apiFetch<{ requests: InfraRequest[] }>('/api/requests', p),
-  getRequestDetail: (p: Persona, id: number) =>
-    apiFetch<{ request: InfraRequest; events: RequestEvent[] }>(`/api/requests/${id}`, p),
+  ldapLogin: (username: string, password: string) =>
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/ldap/login', 'requester', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  samlCallback: (samlResponse: string) =>
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/saml/callback', 'requester', {
+      method: 'POST',
+      body: JSON.stringify({ samlResponse }),
+    }),
+  getMe: (p: Persona, token?: string | null) => apiFetch<AuthUser>('/api/me', p, undefined, token),
+  getCatalog: (p: Persona, token?: string | null) =>
+    apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p, undefined, token),
+  getQuotas: (p: Persona, token?: string | null) =>
+    apiFetch<{ quotas: TeamQuota[] }>('/api/quotas', p, undefined, token),
+  getRequests: (p: Persona, token?: string | null) =>
+    apiFetch<{ requests: InfraRequest[] }>('/api/requests', p, undefined, token),
+  getRequestDetail: (p: Persona, id: number, token?: string | null) =>
+    apiFetch<{ request: InfraRequest; events: RequestEvent[] }>(
+      `/api/requests/${id}`,
+      p,
+      undefined,
+      token,
+    ),
   createRequest: (
     p: Persona,
     body: {
@@ -105,14 +142,57 @@ export const api = {
       diskGb: number;
       os: string;
     },
-  ) => apiFetch<{ request: InfraRequest }>('/api/requests', p, { method: 'POST', body: JSON.stringify(body) }),
-  approveRequest: (p: Persona, id: number) =>
-    apiFetch(`/api/requests/${id}/approve`, p, { method: 'POST' }),
-  rejectRequest: (p: Persona, id: number, reason: string) =>
-    apiFetch(`/api/requests/${id}/reject`, p, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    }),
-  destroyRequest: (p: Persona, id: number) =>
-    apiFetch(`/api/requests/${id}/destroy`, p, { method: 'POST' }),
+    token?: string | null,
+  ) =>
+    apiFetch<{ request: InfraRequest }>(
+      '/api/requests',
+      p,
+      { method: 'POST', body: JSON.stringify(body) },
+      token,
+    ),
+  approveRequest: (p: Persona, id: number, token?: string | null) =>
+    apiFetch(`/api/requests/${id}/approve`, p, { method: 'POST' }, token),
+  rejectRequest: (p: Persona, id: number, reason: string, token?: string | null) =>
+    apiFetch(
+      `/api/requests/${id}/reject`,
+      p,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      token,
+    ),
+  destroyRequest: (p: Persona, id: number, token?: string | null) =>
+    apiFetch(`/api/requests/${id}/destroy`, p, { method: 'POST' }, token),
+  listUsers: (p: Persona, token?: string | null) =>
+    apiFetch<{ users: PortalUser[] }>('/api/users', p, undefined, token),
+  createUser: (
+    p: Persona,
+    body: {
+      username: string;
+      name: string;
+      email: string;
+      teamId: string;
+      role: Persona;
+      password?: string;
+    },
+    token?: string | null,
+  ) =>
+    apiFetch<{ user: PortalUser }>(
+      '/api/users',
+      p,
+      { method: 'POST', body: JSON.stringify(body) },
+      token,
+    ),
+  updateUser: (
+    p: Persona,
+    id: string,
+    body: { name?: string; teamId?: string; role?: Persona },
+    token?: string | null,
+  ) =>
+    apiFetch<{ user: PortalUser }>(
+      `/api/users/${id}`,
+      p,
+      { method: 'PATCH', body: JSON.stringify(body) },
+      token,
+    ),
+  deleteUser: (p: Persona, id: string, token?: string | null) =>
+    apiFetch(`/api/users/${id}`, p, { method: 'DELETE' }, token),
 };

@@ -2,10 +2,19 @@ import { Queue } from 'bullmq';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requiresManualApproval } from '../approvals/policy';
-import { requireRole, resolveAuthUser } from '../auth/rbac';
+import {
+  authenticateLdap,
+  mapGroupsToRole,
+  parseSamlAssertionXml,
+  requireAuth,
+  requireRole,
+  resolveAuthUser,
+  signSessionToken,
+} from '../auth/rbac';
 import { AppConfig } from '../config/env';
 import { ProvisionJobData } from '../jobs/orchestrator';
 import { RequestRepository } from '../persistence/request.repository';
+import { UserRepository } from '../persistence/user.repository';
 import { QuotaExceededError, QuotaService } from '../quotas/quota.service';
 import { generateTerraformHcl } from '../terraform/hcl.generator';
 
@@ -19,44 +28,184 @@ const createRequestSchema = z.object({
   os: z.string().min(1),
 });
 
+const ldapLoginSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1),
+});
+
+const samlCallbackSchema = z.object({
+  samlResponse: z.string().min(1),
+});
+
+const createUserSchema = z.object({
+  username: z.string().min(2).max(64),
+  name: z.string().min(2).max(128),
+  email: z.string().email(),
+  teamId: z.string().min(1).default('platform-dev'),
+  role: z.enum(['requester', 'approver', 'admin']),
+  password: z.string().min(4).optional(),
+});
+
+const updateUserSchema = z.object({
+  name: z.string().min(2).max(128).optional(),
+  teamId: z.string().min(1).optional(),
+  role: z.enum(['requester', 'approver', 'admin']).optional(),
+});
+
 export function registerRoutes(deps: {
   app: FastifyInstance;
   config: AppConfig;
   repository: RequestRepository;
+  userRepository: UserRepository;
   quotaService: QuotaService;
   provisionQueue: Queue<ProvisionJobData>;
 }): void {
-  const { app, config, repository, quotaService, provisionQueue } = deps;
+  const { app, config, repository, userRepository, quotaService, provisionQueue } = deps;
+  const authGuard = requireAuth(config);
+  const adminGuard = requireRole(['admin'], config);
 
-  app.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+  app.get('/health', async () => ({ status: 'ok', authMode: config.AUTH_MODE, timestamp: new Date().toISOString() }));
 
-  app.get('/api/me', async (req) => resolveAuthUser(req));
+  app.post('/api/auth/ldap/login', async (req, reply) => {
+    const parsed = ldapLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid credentials payload' });
+    }
+    try {
+      if (config.AUTH_MODE === 'mock') {
+        const dbUser = await userRepository.findForAuth(parsed.data.username);
+        if (dbUser && dbUser.password === parsed.data.password) {
+          const authUser = {
+            id: dbUser.id,
+            name: dbUser.name,
+            email: dbUser.email,
+            teamId: dbUser.team_id,
+            groups: dbUser.groups,
+            role: mapGroupsToRole(dbUser.groups),
+            authSource: 'ldap' as const,
+          };
+          const token = signSessionToken(authUser, config.SESSION_SECRET);
+          return { token, user: authUser };
+        }
+      }
 
-  app.get('/api/catalog', async () => {
+      const user = await authenticateLdap(parsed.data.username, parsed.data.password, config);
+      const token = signSessionToken(user, config.SESSION_SECRET);
+      return { token, user };
+    } catch (err) {
+      return reply.status(401).send({
+        error: 'Unauthorized',
+        message: err instanceof Error ? err.message : 'LDAP login failed',
+      });
+    }
+  });
+
+  app.post('/api/auth/saml/callback', async (req, reply) => {
+    const parsed = samlCallbackSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Missing samlResponse' });
+    }
+    try {
+      const raw = parsed.data.samlResponse.trim();
+      const xml = raw.startsWith('<') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+      const { email, groups } = parseSamlAssertionXml(xml);
+      const user = {
+        id: `saml-${email.split('@')[0]}`,
+        name: `${email.split('@')[0]} (SAML)`,
+        email,
+        teamId: 'platform-dev',
+        groups,
+        role: mapGroupsToRole(groups),
+        authSource: 'saml' as const,
+      };
+      const token = signSessionToken(user, config.SESSION_SECRET);
+      return { token, user };
+    } catch (err) {
+      return reply.status(400).send({
+        error: 'InvalidSamlAssertion',
+        message: err instanceof Error ? err.message : 'Failed to parse SAML assertion',
+      });
+    }
+  });
+
+  app.get('/api/me', { preHandler: authGuard }, async (req) => resolveAuthUser(req, config));
+
+  app.get('/api/catalog', { preHandler: authGuard }, async () => {
     const blueprints = await repository.listBlueprints();
     return { blueprints };
   });
 
-  app.get('/api/quotas', async () => {
+  app.get('/api/quotas', { preHandler: authGuard }, async () => {
     const quotas = await quotaService.listQuotas();
     return { quotas };
   });
 
-  app.get('/api/requests', async () => {
+  app.get('/api/users', { preHandler: adminGuard }, async () => {
+    const users = await userRepository.listUsers();
+    return { users };
+  });
+
+  app.post('/api/users', { preHandler: adminGuard }, async (req, reply) => {
+    const parsed = createUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid user payload', issues: parsed.error.issues });
+    }
+    try {
+      const user = await userRepository.createUser(parsed.data);
+      return reply.status(201).send({ user });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return reply.status(409).send({ error: 'UserCreateFailed', message });
+    }
+  });
+
+  app.patch<{ Params: { id: string } }>(
+    '/api/users/:id',
+    { preHandler: adminGuard },
+    async (req, reply) => {
+      const parsed = updateUserSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid update payload', issues: parsed.error.issues });
+      }
+      const updated = await userRepository.updateUser(req.params.id, parsed.data);
+      if (!updated) return reply.status(404).send({ error: 'User not found' });
+      return { user: updated };
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/users/:id',
+    { preHandler: adminGuard },
+    async (req, reply) => {
+      const current = resolveAuthUser(req, config);
+      if (current?.id === req.params.id) {
+        return reply.status(409).send({ error: 'Cannot delete the currently signed-in admin' });
+      }
+      const deleted = await userRepository.deleteUser(req.params.id);
+      if (!deleted) return reply.status(404).send({ error: 'User not found' });
+      return { ok: true, id: req.params.id };
+    },
+  );
+
+  app.get('/api/requests', { preHandler: authGuard }, async () => {
     const requests = await repository.listRequests();
     return { requests };
   });
 
-  app.get<{ Params: { id: string } }>('/api/requests/:id', async (req, reply) => {
-    const id = Number(req.params.id);
-    const request = await repository.getRequest(id);
-    if (!request) return reply.status(404).send({ error: 'Request not found' });
-    const events = await repository.listEvents(id);
-    return { request, events };
-  });
+  app.get<{ Params: { id: string } }>(
+    '/api/requests/:id',
+    { preHandler: authGuard },
+    async (req, reply) => {
+      const id = Number(req.params.id);
+      const request = await repository.getRequest(id);
+      if (!request) return reply.status(404).send({ error: 'Request not found' });
+      const events = await repository.listEvents(id);
+      return { request, events };
+    },
+  );
 
-  app.post('/api/requests', async (req, reply) => {
-    const user = resolveAuthUser(req);
+  app.post('/api/requests', { preHandler: authGuard }, async (req, reply) => {
+    const user = resolveAuthUser(req, config)!;
     const parsed = createRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Invalid request payload', issues: parsed.error.issues });
@@ -125,7 +274,7 @@ export function registerRoutes(deps: {
       created.id,
       'submitted',
       'succeeded',
-      `Submitted by ${user.name} (${user.role}); team quota reserved.`,
+      `Submitted by ${user.name} (${user.role} via ${user.authSource}); team quota reserved.`,
     );
 
     if (needsApproval) {
@@ -147,9 +296,9 @@ export function registerRoutes(deps: {
 
   app.post<{ Params: { id: string } }>(
     '/api/requests/:id/approve',
-    { preHandler: requireRole(['approver', 'admin']) },
+    { preHandler: requireRole(['approver', 'admin'], config) },
     async (req, reply) => {
-      const user = resolveAuthUser(req);
+      const user = resolveAuthUser(req, config)!;
       const id = Number(req.params.id);
       const existing = await repository.getRequest(id);
       if (!existing) return reply.status(404).send({ error: 'Request not found' });
@@ -167,9 +316,9 @@ export function registerRoutes(deps: {
 
   app.post<{ Params: { id: string }; Body: { reason?: string } }>(
     '/api/requests/:id/reject',
-    { preHandler: requireRole(['approver', 'admin']) },
+    { preHandler: requireRole(['approver', 'admin'], config) },
     async (req, reply) => {
-      const user = resolveAuthUser(req);
+      const user = resolveAuthUser(req, config)!;
       const id = Number(req.params.id);
       const existing = await repository.getRequest(id);
       if (!existing) return reply.status(404).send({ error: 'Request not found' });
@@ -200,19 +349,26 @@ export function registerRoutes(deps: {
     },
   );
 
-  app.post<{ Params: { id: string } }>('/api/requests/:id/destroy', async (req, reply) => {
-    const user = resolveAuthUser(req);
-    const id = Number(req.params.id);
-    const existing = await repository.getRequest(id);
-    if (!existing) return reply.status(404).send({ error: 'Request not found' });
-    if (existing.requester_id !== user.id && user.role !== 'admin') {
-      return reply.status(403).send({ error: 'Only the requester or an admin can destroy this resource' });
-    }
-    if (existing.status !== 'COMPLETED') {
-      return reply.status(409).send({ error: `Cannot destroy request in status ${existing.status}` });
-    }
+  app.post<{ Params: { id: string } }>(
+    '/api/requests/:id/destroy',
+    { preHandler: authGuard },
+    async (req, reply) => {
+      const user = resolveAuthUser(req, config)!;
+      const id = Number(req.params.id);
+      const existing = await repository.getRequest(id);
+      if (!existing) return reply.status(404).send({ error: 'Request not found' });
+      if (existing.requester_id !== user.id && user.role !== 'admin') {
+        return reply
+          .status(403)
+          .send({ error: 'Only the requester or an admin can destroy this resource' });
+      }
+      if (existing.status !== 'COMPLETED') {
+        return reply.status(409).send({ error: `Cannot destroy request in status ${existing.status}` });
+      }
 
-    await provisionQueue.add(`destroy-${id}`, { requestId: id, action: 'destroy' });
-    return { ok: true, id, status: 'DESTROYING' };
-  });
+      await repository.updateStatus(id, { status: 'DESTROYING' });
+      await provisionQueue.add(`destroy-${id}`, { requestId: id, action: 'destroy' });
+      return { ok: true, id, status: 'DESTROYING' };
+    },
+  );
 }

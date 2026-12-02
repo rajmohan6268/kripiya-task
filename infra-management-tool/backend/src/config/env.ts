@@ -11,7 +11,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
 
-  AUTH_MODE: z.enum(['mock', 'ldap']).default('mock'),
+  AUTH_MODE: z.enum(['mock', 'ldap', 'saml']).default('mock'),
+  SESSION_SECRET: z.string().default('dev-portal-session-secret-change-in-prod'),
   LDAP_URL: z.string().optional(),
   LDAP_BIND_DN: z.string().optional(),
   LDAP_BIND_PASSWORD: z.string().optional(),

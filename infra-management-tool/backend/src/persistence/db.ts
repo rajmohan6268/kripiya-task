@@ -65,6 +65,19 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       message TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS portal_users (
+      id VARCHAR(64) PRIMARY KEY,
+      username VARCHAR(64) UNIQUE NOT NULL,
+      name VARCHAR(128) NOT NULL,
+      email VARCHAR(128) UNIQUE NOT NULL,
+      team_id VARCHAR(64) NOT NULL REFERENCES team_quotas(team_id),
+      groups JSONB NOT NULL,
+      role VARCHAR(32) NOT NULL,
+      password VARCHAR(128) NOT NULL DEFAULT 'password123',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 
   await pool.query(`
@@ -73,6 +86,40 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       ('platform-dev', 'Platform Engineering', 6, 24, 64, 500),
       ('core-prod', 'Core Production', 10, 48, 128, 1000)
     ON CONFLICT (team_id) DO NOTHING;
+
+    INSERT INTO portal_users (id, username, name, email, team_id, groups, role, password)
+    VALUES
+      (
+        'u-rajmohan',
+        'rajmohan',
+        'Rajmohan (Requester)',
+        'rajmohan@example.com',
+        'platform-dev',
+        '["cn=developers,ou=groups,dc=example,dc=com"]'::jsonb,
+        'requester',
+        'password123'
+      ),
+      (
+        'u-ananya',
+        'ananya',
+        'Ananya (Approver)',
+        'ananya@example.com',
+        'platform-dev',
+        '["cn=infra-approvers,ou=groups,dc=example,dc=com","cn=developers,ou=groups,dc=example,dc=com"]'::jsonb,
+        'approver',
+        'password123'
+      ),
+      (
+        'u-vikram',
+        'vikram',
+        'Vikram (Admin)',
+        'vikram@example.com',
+        'platform-dev',
+        '["cn=infra-admins,ou=groups,dc=example,dc=com"]'::jsonb,
+        'admin',
+        'password123'
+      )
+    ON CONFLICT (id) DO NOTHING;
 
     INSERT INTO catalog_blueprints (
       id, name, target, description, default_vcpu, default_ram_gb, default_disk_gb, os_options, requires_approval_in_prod
