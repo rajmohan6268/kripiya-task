@@ -35,6 +35,41 @@ export class QuotaService {
     return res.rows;
   }
 
+  async updateQuota(
+    teamId: string,
+    patch: Partial<{ max_vms: number; max_vcpu: number; max_ram_gb: number; max_disk_gb: number }>,
+  ): Promise<TeamQuota | null> {
+    const existingRes = await this.pool.query<TeamQuota>(
+      'SELECT * FROM team_quotas WHERE team_id = $1',
+      [teamId],
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) return null;
+
+    const nextVms = patch.max_vms ?? existing.max_vms;
+    const nextVcpu = patch.max_vcpu ?? existing.max_vcpu;
+    const nextRam = patch.max_ram_gb ?? existing.max_ram_gb;
+    const nextDisk = patch.max_disk_gb ?? existing.max_disk_gb;
+
+    if (
+      nextVms < existing.used_vms ||
+      nextVcpu < existing.used_vcpu ||
+      nextRam < existing.used_ram_gb ||
+      nextDisk < existing.used_disk_gb
+    ) {
+      throw new QuotaExceededError('New quota limit cannot be lower than current usage');
+    }
+
+    const res = await this.pool.query<TeamQuota>(
+      `UPDATE team_quotas
+       SET max_vms = $2, max_vcpu = $3, max_ram_gb = $4, max_disk_gb = $5
+       WHERE team_id = $1
+       RETURNING *`,
+      [teamId, nextVms, nextVcpu, nextRam, nextDisk],
+    );
+    return res.rows[0] ?? null;
+  }
+
   /**
    * Atomically checks team limits and reserves quota for a new request.
    */

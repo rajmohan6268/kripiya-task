@@ -275,6 +275,20 @@ export default function App() {
     }
   }
 
+  async function handleUpdateQuota(
+    teamId: string,
+    patch: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
+  ) {
+    setBanner(null);
+    try {
+      await api.updateQuota(persona, teamId, patch, token);
+      setBanner({ type: 'info', text: `Updated quota limits for team '${teamId}'.` });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   const pendingApprovals = requests.filter((r) => r.status === 'PENDING_APPROVAL');
 
   if (!token) {
@@ -334,6 +348,7 @@ export default function App() {
       {tab === 'catalog' && (
         <CatalogTab
           blueprints={blueprints}
+          policies={policies}
           selectedBlueprint={selectedBlueprint}
           onSelectBlueprint={selectBlueprint}
           vmName={vmName}
@@ -372,7 +387,14 @@ export default function App() {
         />
       )}
 
-      {tab === 'quotas' && <QuotasTab user={user} quotas={quotas} auditLogs={auditLogs} />}
+      {tab === 'quotas' && (
+        <QuotasTab
+          user={user}
+          quotas={quotas}
+          auditLogs={auditLogs}
+          onUpdateQuota={handleUpdateQuota}
+        />
+      )}
 
       {tab === 'users' && (
         <UsersTab

@@ -61,6 +61,13 @@ const updatePolicySchema = z.object({
   enabled: z.boolean().optional(),
 });
 
+const updateQuotaSchema = z.object({
+  max_vms: z.coerce.number().int().min(1).max(500).optional(),
+  max_vcpu: z.coerce.number().int().min(1).max(2000).optional(),
+  max_ram_gb: z.coerce.number().int().min(1).max(8192).optional(),
+  max_disk_gb: z.coerce.number().int().min(10).max(50000).optional(),
+});
+
 export function registerRoutes(deps: {
   app: FastifyInstance;
   config: AppConfig;
@@ -171,6 +178,38 @@ export function registerRoutes(deps: {
     const quotas = await quotaService.listQuotas();
     return { quotas };
   });
+
+  app.patch<{ Params: { teamId: string } }>(
+    '/api/quotas/:teamId',
+    { preHandler: adminGuard },
+    async (req, reply) => {
+      const parsed = updateQuotaSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Invalid quota payload', issues: parsed.error.issues });
+      }
+      try {
+        const updated = await quotaService.updateQuota(req.params.teamId, parsed.data);
+        if (!updated) return reply.status(404).send({ error: 'Team quota not found' });
+
+        const user = resolveAuthUser(req, config)!;
+        await repository.recordAuditLog({
+          actorId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'QUOTA_UPDATED',
+          resourceType: 'team_quota',
+          resourceId: req.params.teamId,
+          metadata: parsed.data,
+        });
+        return { quota: updated };
+      } catch (err) {
+        if (err instanceof QuotaExceededError) {
+          return reply.status(409).send({ error: 'QuotaConflict', message: err.message });
+        }
+        throw err;
+      }
+    },
+  );
 
   app.get('/api/users', { preHandler: adminGuard }, async () => {
     const users = await userRepository.listUsers();

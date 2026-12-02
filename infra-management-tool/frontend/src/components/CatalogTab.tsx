@@ -1,7 +1,8 @@
-import { CatalogBlueprint } from '../api/client';
+import { ApprovalPolicy, CatalogBlueprint } from '../api/client';
 
 interface Props {
   blueprints: CatalogBlueprint[];
+  policies: ApprovalPolicy[];
   selectedBlueprint: CatalogBlueprint | null;
   onSelectBlueprint: (bp: CatalogBlueprint) => void;
   vmName: string;
@@ -19,8 +20,39 @@ interface Props {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+function estimateMonthlyCost(target: string, vcpu: number, ramGb: number, diskGb: number): number {
+  const rateMultiplier = target === 'aws' ? 1.45 : 0.65;
+  return Math.round((vcpu * 12 + ramGb * 4 + diskGb * 0.12) * rateMultiplier);
+}
+
+function previewApprovalStatus(
+  policies: ApprovalPolicy[],
+  environment: string,
+  vcpu: number,
+  ramGb: number,
+): { autoApproved: boolean; label: string } {
+  const pol = policies.find((p) => p.environment === environment);
+  if (!pol || !pol.enabled || pol.mode === 'auto') {
+    return { autoApproved: true, label: 'Auto-approved immediately' };
+  }
+  if (pol.mode === 'manual') {
+    return { autoApproved: false, label: `Requires ${pol.approver_role} sign-off` };
+  }
+  const withinLimit = vcpu <= pol.max_auto_vcpu && ramGb <= pol.max_auto_ram_gb;
+  return withinLimit
+    ? {
+        autoApproved: true,
+        label: `Auto-approved (within ${pol.max_auto_vcpu} vCPU / ${pol.max_auto_ram_gb} GB limit)`,
+      }
+    : {
+        autoApproved: false,
+        label: `Requires ${pol.approver_role} sign-off (exceeds ${pol.max_auto_vcpu} vCPU / ${pol.max_auto_ram_gb} GB)`,
+      };
+}
+
 export function CatalogTab({
   blueprints,
+  policies,
   selectedBlueprint,
   onSelectBlueprint,
   vmName,
@@ -37,6 +69,11 @@ export function CatalogTab({
   setDiskGb,
   onSubmit,
 }: Props) {
+  const estimatedCost = selectedBlueprint
+    ? estimateMonthlyCost(selectedBlueprint.target, vcpu, ramGb, diskGb)
+    : 0;
+  const policyPreview = previewApprovalStatus(policies, environment, vcpu, ramGb);
+
   return (
     <div>
       <div className="grid">
@@ -73,9 +110,9 @@ export function CatalogTab({
                 value={environment}
                 onChange={(e) => setEnvironment(e.target.value as 'dev' | 'staging' | 'prod')}
               >
-                <option value="dev">dev (auto-approved if ≤4 vCPU)</option>
+                <option value="dev">dev</option>
                 <option value="staging">staging</option>
-                <option value="prod">prod (requires approval)</option>
+                <option value="prod">prod</option>
               </select>
             </label>
             <label>
@@ -119,6 +156,31 @@ export function CatalogTab({
               />
             </label>
           </div>
+
+          <div
+            style={{
+              marginTop: 16,
+              padding: '10px 12px',
+              background: '#0f172a',
+              borderRadius: 8,
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              gap: 12,
+              fontSize: 13,
+            }}
+          >
+            <div>
+              <strong>Estimated Cost:</strong> ${estimatedCost}/mo ({selectedBlueprint.target.toUpperCase()})
+            </div>
+            <div>
+              <strong>Policy Gate:</strong>{' '}
+              <span className={`badge ${policyPreview.autoApproved ? 'COMPLETED' : 'PENDING_APPROVAL'}`}>
+                {policyPreview.label}
+              </span>
+            </div>
+          </div>
+
           <div style={{ marginTop: 16 }}>
             <button type="submit">Generate HCL &amp; Submit Request</button>
           </div>
