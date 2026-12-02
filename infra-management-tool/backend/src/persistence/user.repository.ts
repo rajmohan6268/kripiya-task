@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { hashPassword } from '../auth/password';
 import { mapGroupsToRole, Role } from '../auth/rbac';
 
 export interface PortalUser {
@@ -77,7 +78,7 @@ export class UserRepository {
         input.teamId,
         JSON.stringify(groups),
         derivedRole,
-        input.password ?? 'password123',
+        hashPassword(input.password ?? 'password123'),
       ],
     );
     return res.rows[0];

@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { hashPassword } from '../auth/password';
 
 export function createDbPool(databaseUrl: string): Pool {
   return new Pool({ connectionString: databaseUrl });

@@ -2,6 +2,7 @@ import { Queue } from 'bullmq';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requiresManualApproval } from '../approvals/policy';
+import { verifyPassword } from '../auth/password';
 import {
   authenticateLdap,
   mapGroupsToRole,
@@ -74,7 +75,7 @@ export function registerRoutes(deps: {
     try {
       if (config.AUTH_MODE === 'mock') {
         const dbUser = await userRepository.findForAuth(parsed.data.username);
-        if (dbUser && dbUser.password === parsed.data.password) {
+        if (dbUser && verifyPassword(parsed.data.password, dbUser.password)) {
           const authUser = {
             id: dbUser.id,
             name: dbUser.name,
