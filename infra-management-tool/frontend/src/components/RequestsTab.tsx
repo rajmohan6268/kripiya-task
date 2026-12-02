@@ -6,6 +6,7 @@ interface Props {
   selectedReq: { request: InfraRequest; events: RequestEvent[] } | null;
   onInspect: (id: number) => void;
   onDestroy: (id: number) => void;
+  onRenew: (id: number) => void;
 }
 
 function downloadHcl(vmName: string, hcl: string) {
@@ -18,7 +19,7 @@ function downloadHcl(vmName: string, hcl: string) {
   URL.revokeObjectURL(url);
 }
 
-export function RequestsTab({ requests, selectedReq, onInspect, onDestroy }: Props) {
+export function RequestsTab({ requests, selectedReq, onInspect, onDestroy, onRenew }: Props) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [envFilter, setEnvFilter] = useState('ALL');
@@ -73,6 +74,7 @@ export function RequestsTab({ requests, selectedReq, onInspect, onDestroy }: Pro
               <th>Env</th>
               <th>Status</th>
               <th>IP</th>
+              <th>Expires</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -87,10 +89,18 @@ export function RequestsTab({ requests, selectedReq, onInspect, onDestroy }: Pro
                   <span className={`badge ${r.status}`}>{r.status}</span>
                 </td>
                 <td>{r.provisioned_ip ?? '—'}</td>
+                <td style={{ fontSize: 12 }}>
+                  {r.expires_at ? new Date(r.expires_at).toLocaleString() : 'Never'}
+                </td>
                 <td style={{ display: 'flex', gap: 6 }}>
                   <button className="secondary" onClick={() => onInspect(r.id)}>
                     Inspect
                   </button>
+                  {r.status === 'COMPLETED' && r.expires_at && (
+                    <button className="secondary" onClick={() => onRenew(r.id)}>
+                      Renew (+72h)
+                    </button>
+                  )}
                   {r.status === 'COMPLETED' && (
                     <button className="danger" onClick={() => onDestroy(r.id)}>
                       Destroy

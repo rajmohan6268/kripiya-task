@@ -8,6 +8,7 @@ import {
   createProvisionQueue,
   createProvisionWorker,
   createRedisConnection,
+  scheduleLeaseReaper,
 } from './jobs/orchestrator';
 import { createDbPool, runMigrationsAndSeed } from './persistence/db';
 import { RequestRepository } from './persistence/request.repository';
@@ -37,7 +38,10 @@ async function bootstrap(): Promise<void> {
     quotaService,
     gitlab,
     awx,
+    queue: provisionQueue,
   });
+
+  await scheduleLeaseReaper(provisionQueue);
 
   worker.on('failed', (job, err) => {
     app.log.error({ jobId: job?.id, err: err.message }, 'Provisioning job failed');

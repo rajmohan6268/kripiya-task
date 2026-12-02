@@ -1,5 +1,5 @@
-import { Pool } from 'pg';
-import { ApprovalMode, ApprovalPolicy } from '../approvals/policy';
+import { Pool } from "pg";
+import { ApprovalMode, ApprovalPolicy } from "../approvals/policy";
 
 export interface CatalogBlueprint {
   id: string;
@@ -35,6 +35,8 @@ export interface InfraRequest {
   awx_job_id: string | null;
   awx_job_url: string | null;
   provisioned_ip: string | null;
+  lease_hours: number | null;
+  expires_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -53,14 +55,14 @@ export class RequestRepository {
 
   async listBlueprints(): Promise<CatalogBlueprint[]> {
     const res = await this.pool.query<CatalogBlueprint>(
-      'SELECT * FROM catalog_blueprints ORDER BY id',
+      "SELECT * FROM catalog_blueprints ORDER BY id",
     );
     return res.rows;
   }
 
   async getBlueprint(id: string): Promise<CatalogBlueprint | null> {
     const res = await this.pool.query<CatalogBlueprint>(
-      'SELECT * FROM catalog_blueprints WHERE id = $1',
+      "SELECT * FROM catalog_blueprints WHERE id = $1",
       [id],
     );
     return res.rows[0] ?? null;
@@ -80,13 +82,16 @@ export class RequestRepository {
     os: string;
     status: string;
     generatedHcl: string;
+    leaseHours: number | null;
+    expiresAt: Date | null;
   }): Promise<InfraRequest> {
     const res = await this.pool.query<InfraRequest>(
       `INSERT INTO infra_requests (
         blueprint_id, team_id, requester_id, requester_email,
-        vm_name, environment, target, vcpu, ram_gb, disk_gb, os, status, generated_hcl
+        vm_name, environment, target, vcpu, ram_gb, disk_gb, os, status, generated_hcl,
+        lease_hours, expires_at
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
       RETURNING *`,
       [
         input.blueprintId,
@@ -102,6 +107,8 @@ export class RequestRepository {
         input.os,
         input.status,
         input.generatedHcl,
+        input.leaseHours,
+        input.expiresAt,
       ],
     );
     return res.rows[0];
@@ -109,21 +116,57 @@ export class RequestRepository {
 
   async getRequest(id: number): Promise<InfraRequest | null> {
     const res = await this.pool.query<InfraRequest>(
-      'SELECT * FROM infra_requests WHERE id = $1',
+      "SELECT * FROM infra_requests WHERE id = $1",
       [id],
     );
     return res.rows[0] ?? null;
   }
 
-  async listRequests(limit = 25, offset = 0): Promise<{ requests: InfraRequest[]; total: number }> {
+  async listRequests(
+    limit = 25,
+    offset = 0,
+  ): Promise<{ requests: InfraRequest[]; total: number }> {
     const [rowsRes, countRes] = await Promise.all([
       this.pool.query<InfraRequest>(
-        'SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT $1 OFFSET $2',
+        "SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT $1 OFFSET $2",
         [limit, offset],
       ),
-      this.pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM infra_requests'),
+      this.pool.query<{ count: string }>(
+        "SELECT COUNT(*)::text AS count FROM infra_requests",
+      ),
     ]);
-    return { requests: rowsRes.rows, total: Number(countRes.rows[0]?.count ?? 0) };
+    return {
+      requests: rowsRes.rows,
+      total: Number(countRes.rows[0]?.count ?? 0),
+    };
+  }
+
+  async listExpiredActiveRequests(): Promise<InfraRequest[]> {
+    const res = await this.pool.query<InfraRequest>(
+      `SELECT * FROM infra_requests
+       WHERE status = 'COMPLETED'
+         AND expires_at IS NOT NULL
+         AND expires_at <= NOW()`,
+    );
+    return res.rows;
+  }
+
+  async renewLease(
+    id: number,
+    additionalHours: number,
+  ): Promise<InfraRequest | null> {
+    const newExpiry = new Date(Date.now() + additionalHours * 3600 * 1000);
+    const res = await this.pool.query<InfraRequest>(
+      `UPDATE infra_requests
+       SET expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW()) + ($2 || ' hours')::interval,
+           lease_hours = COALESCE(lease_hours, 0) + $2,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, additionalHours],
+    );
+    void newExpiry;
+    return res.rows[0] ?? null;
   }
 
   async recordAuditLog(entry: {
@@ -165,7 +208,9 @@ export class RequestRepository {
     return res.rows;
   }
 
-  async getApprovalPolicyByEnvironment(environment: string): Promise<ApprovalPolicy | null> {
+  async getApprovalPolicyByEnvironment(
+    environment: string,
+  ): Promise<ApprovalPolicy | null> {
     const res = await this.pool.query<ApprovalPolicy>(
       `SELECT * FROM approval_policies WHERE environment = $1 LIMIT 1`,
       [environment.toLowerCase()],
@@ -211,7 +256,7 @@ export class RequestRepository {
 
   async listEvents(requestId: number): Promise<RequestEvent[]> {
     const res = await this.pool.query<RequestEvent>(
-      'SELECT * FROM request_events WHERE request_id = $1 ORDER BY id ASC',
+      "SELECT * FROM request_events WHERE request_id = $1 ORDER BY id ASC",
       [requestId],
     );
     return res.rows;
@@ -248,7 +293,7 @@ export class RequestRepository {
     const sets = keys.map((k, idx) => `${k} = $${idx + 2}`);
     const values = keys.map((k) => fields[k]);
     await this.pool.query(
-      `UPDATE infra_requests SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`,
+      `UPDATE infra_requests SET ${sets.join(", ")}, updated_at = NOW() WHERE id = $1`,
       [requestId, ...values],
     );
   }

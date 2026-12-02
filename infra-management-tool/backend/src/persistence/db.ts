@@ -54,9 +54,14 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       awx_job_id VARCHAR(64),
       awx_job_url TEXT,
       provisioned_ip VARCHAR(64),
+      lease_hours INTEGER,
+      expires_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE infra_requests ADD COLUMN IF NOT EXISTS lease_hours INTEGER;
+    ALTER TABLE infra_requests ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 
     CREATE TABLE IF NOT EXISTS request_events (
       id SERIAL PRIMARY KEY,

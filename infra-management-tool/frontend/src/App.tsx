@@ -54,6 +54,7 @@ export default function App() {
   const [ramGb, setRamGb] = useState(4);
   const [diskGb, setDiskGb] = useState(40);
   const [os, setOs] = useState('Ubuntu 24.04 LTS');
+  const [leaseHours, setLeaseHours] = useState<number | null>(168);
   const [banner, setBanner] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
 
   async function refreshAll() {
@@ -127,7 +128,16 @@ export default function App() {
     try {
       const res = await api.createRequest(
         persona,
-        { blueprintId: selectedBlueprint.id, vmName, environment, vcpu, ramGb, diskGb, os },
+        {
+          blueprintId: selectedBlueprint.id,
+          vmName,
+          environment,
+          vcpu,
+          ramGb,
+          diskGb,
+          os,
+          leaseHours,
+        },
         token,
       );
       setBanner({
@@ -169,6 +179,17 @@ export default function App() {
     try {
       await api.destroyRequest(persona, id, token);
       setBanner({ type: 'info', text: `Destroy pipeline triggered for Request #${id}.` });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async function handleRenewLease(id: number) {
+    setBanner(null);
+    try {
+      await api.renewLease(persona, id, 72, token);
+      setBanner({ type: 'info', text: `Lease extended by +72 hours for Request #${id}.` });
       await refreshAll();
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
@@ -363,6 +384,8 @@ export default function App() {
           setRamGb={setRamGb}
           diskGb={diskGb}
           setDiskGb={setDiskGb}
+          leaseHours={leaseHours}
+          setLeaseHours={setLeaseHours}
           onSubmit={handleSubmitRequest}
         />
       )}
@@ -373,6 +396,7 @@ export default function App() {
           selectedReq={selectedReq}
           onInspect={async (id) => setSelectedReq(await api.getRequestDetail(persona, id, token))}
           onDestroy={handleDestroy}
+          onRenew={handleRenewLease}
         />
       )}
 

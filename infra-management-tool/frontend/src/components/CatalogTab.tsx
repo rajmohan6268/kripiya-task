@@ -17,6 +17,8 @@ interface Props {
   setRamGb: (v: number) => void;
   diskGb: number;
   setDiskGb: (v: number) => void;
+  leaseHours: number | null;
+  setLeaseHours: (v: number | null) => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -67,6 +69,8 @@ export function CatalogTab({
   setRamGb,
   diskGb,
   setDiskGb,
+  leaseHours,
+  setLeaseHours,
   onSubmit,
 }: Props) {
   const estimatedCost = selectedBlueprint
@@ -154,6 +158,21 @@ export function CatalogTab({
                 value={diskGb}
                 onChange={(e) => setDiskGb(Number(e.target.value))}
               />
+            </label>
+            <label>
+              Lease / TTL
+              <select
+                value={leaseHours === null ? 'never' : String(leaseHours)}
+                onChange={(e) =>
+                  setLeaseHours(e.target.value === 'never' ? null : Number(e.target.value))
+                }
+              >
+                <option value="1">1 hour (Demo Auto-Reclaim)</option>
+                <option value="24">24 hours</option>
+                <option value="168">7 days (Default Dev/Staging)</option>
+                <option value="720">30 days</option>
+                <option value="never">Never (Default Prod)</option>
+              </select>
             </label>
           </div>
 

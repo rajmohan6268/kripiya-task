@@ -54,6 +54,8 @@ export interface InfraRequest {
   gitlab_pipeline_id: string | null;
   awx_job_id: string | null;
   provisioned_ip: string | null;
+  lease_hours: number | null;
+  expires_at: string | null;
   rejection_reason: string | null;
   created_at: string;
 }
@@ -233,6 +235,7 @@ export const api = {
       ramGb: number;
       diskGb: number;
       os: string;
+      leaseHours: number | null;
     },
     token?: string | null,
   ) =>
@@ -253,6 +256,13 @@ export const api = {
     ),
   destroyRequest: (p: Persona, id: number, token?: string | null) =>
     apiFetch(`/api/requests/${id}/destroy`, p, { method: 'POST' }, token),
+  renewLease: (p: Persona, id: number, hours = 72, token?: string | null) =>
+    apiFetch<{ request: InfraRequest }>(
+      `/api/requests/${id}/renew`,
+      p,
+      { method: 'POST', body: JSON.stringify({ hours }) },
+      token,
+    ),
   listUsers: (p: Persona, token?: string | null) =>
     apiFetch<{ users: PortalUser[] }>('/api/users', p, undefined, token),
   createUser: (

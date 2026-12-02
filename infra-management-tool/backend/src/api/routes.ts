@@ -28,6 +28,7 @@ const createRequestSchema = z.object({
   ramGb: z.coerce.number().int().min(1).max(256),
   diskGb: z.coerce.number().int().min(10).max(2000),
   os: z.string().min(1),
+  leaseHours: z.coerce.number().int().min(1).max(8760).nullable().optional(),
 });
 
 const ldapLoginSchema = z.object({
@@ -364,6 +365,15 @@ export function registerRoutes(deps: {
       config,
     );
 
+    const leaseHours =
+      input.leaseHours !== undefined
+        ? input.leaseHours
+        : input.environment === 'prod'
+          ? null
+          : 168;
+    const expiresAt =
+      leaseHours !== null ? new Date(Date.now() + leaseHours * 3600 * 1000) : null;
+
     const created = await repository.createRequest({
       blueprintId: blueprint.id,
       teamId: user.teamId,
@@ -378,6 +388,8 @@ export function registerRoutes(deps: {
       os: input.os,
       status: initialStatus,
       generatedHcl: tempHcl.replace(/Request #0/g, 'Request #generated'),
+      leaseHours,
+      expiresAt,
     });
 
     await repository.addEvent(
@@ -501,6 +513,43 @@ export function registerRoutes(deps: {
       });
       await provisionQueue.add(`destroy-${id}`, { requestId: id, action: 'destroy' });
       return { ok: true, id, status: 'DESTROYING' };
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body?: { hours?: number } }>(
+    '/api/requests/:id/renew',
+    { preHandler: authGuard },
+    async (req, reply) => {
+      const user = resolveAuthUser(req, config)!;
+      const id = Number(req.params.id);
+      const existing = await repository.getRequest(id);
+      if (!existing) return reply.status(404).send({ error: 'Request not found' });
+      if (existing.requester_id !== user.id && user.role !== 'admin') {
+        return reply
+          .status(403)
+          .send({ error: 'Only the requester or an admin can renew this lease' });
+      }
+      if (existing.status !== 'COMPLETED') {
+        return reply.status(409).send({ error: `Cannot renew lease in status ${existing.status}` });
+      }
+      const additionalHours = Math.min(8760, Math.max(1, Number(req.body?.hours ?? 72)));
+      const updated = await repository.renewLease(id, additionalHours);
+      await repository.addEvent(
+        id,
+        'lease_renewed',
+        'succeeded',
+        `Lease extended by +${additionalHours}h by ${user.name}.`,
+      );
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'LEASE_RENEWED',
+        resourceType: 'infra_request',
+        resourceId: String(id),
+        metadata: { additionalHours },
+      });
+      return { request: updated };
     },
   );
 }
