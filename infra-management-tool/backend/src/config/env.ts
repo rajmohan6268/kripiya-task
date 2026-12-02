@@ -12,7 +12,9 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1),
 
   AUTH_MODE: z.enum(['mock', 'ldap', 'saml']).default('mock'),
-  SESSION_SECRET: z.string().default('dev-portal-session-secret-change-in-prod'),
+  SESSION_SECRET: z.string().min(16).default('dev-portal-session-secret-change-in-prod'),
+  SAML_AUDIENCE: z.string().optional(),
+  SAML_REQUIRE_SIGNATURE: z.coerce.boolean().default(false),
   LDAP_URL: z.string().optional(),
   LDAP_BIND_DN: z.string().optional(),
   LDAP_BIND_PASSWORD: z.string().optional(),
@@ -46,4 +48,15 @@ export function getConfig(): AppConfig {
     cached = envSchema.parse(process.env);
   }
   return cached;
+}
+
+export function assertSafeProductionConfig(config: AppConfig): void {
+  if (
+    config.AUTH_MODE !== 'mock' &&
+    config.SESSION_SECRET === 'dev-portal-session-secret-change-in-prod'
+  ) {
+    throw new Error(
+      'Refusing to start in non-mock AUTH_MODE with default SESSION_SECRET. Set a strong SESSION_SECRET in .env.',
+    );
+  }
 }

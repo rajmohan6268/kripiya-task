@@ -79,6 +79,18 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_id VARCHAR(64) NOT NULL,
+      actor_email VARCHAR(128) NOT NULL,
+      actor_role VARCHAR(32) NOT NULL,
+      action VARCHAR(64) NOT NULL,
+      resource_type VARCHAR(64) NOT NULL,
+      resource_id VARCHAR(64) NOT NULL,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 
   await pool.query(`
@@ -98,7 +110,7 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
         'platform-dev',
         '["cn=developers,ou=groups,dc=example,dc=com"]'::jsonb,
         'requester',
-        'password123'
+        $1
       ),
       (
         'u-ananya',
@@ -108,7 +120,7 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
         'platform-dev',
         '["cn=infra-approvers,ou=groups,dc=example,dc=com","cn=developers,ou=groups,dc=example,dc=com"]'::jsonb,
         'approver',
-        'password123'
+        $1
       ),
       (
         'u-vikram',
@@ -118,9 +130,25 @@ export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
         'platform-dev',
         '["cn=infra-admins,ou=groups,dc=example,dc=com"]'::jsonb,
         'admin',
-        'password123'
+        $1
       )
     ON CONFLICT (id) DO NOTHING;
+  `,
+    [hashPassword('password123')],
+  );
+
+  // Upgrade any legacy unhashed passwords from earlier prototype runs
+  const legacyRows = await pool.query<{ id: string; password: string }>(
+    `SELECT id, password FROM portal_users WHERE POSITION(':' IN password) = 0`,
+  );
+  for (const row of legacyRows.rows) {
+    await pool.query(`UPDATE portal_users SET password = $2 WHERE id = $1`, [
+      row.id,
+      hashPassword(row.password),
+    ]);
+  }
+
+  await pool.query(`
 
     INSERT INTO catalog_blueprints (
       id, name, target, description, default_vcpu, default_ram_gb, default_disk_gb, os_options, requires_approval_in_prod

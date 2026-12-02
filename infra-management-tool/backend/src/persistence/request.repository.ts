@@ -114,9 +114,45 @@ export class RequestRepository {
     return res.rows[0] ?? null;
   }
 
-  async listRequests(): Promise<InfraRequest[]> {
-    const res = await this.pool.query<InfraRequest>(
-      'SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT 100',
+  async listRequests(limit = 25, offset = 0): Promise<{ requests: InfraRequest[]; total: number }> {
+    const [rowsRes, countRes] = await Promise.all([
+      this.pool.query<InfraRequest>(
+        'SELECT * FROM infra_requests ORDER BY created_at DESC LIMIT $1 OFFSET $2',
+        [limit, offset],
+      ),
+      this.pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM infra_requests'),
+    ]);
+    return { requests: rowsRes.rows, total: Number(countRes.rows[0]?.count ?? 0) };
+  }
+
+  async recordAuditLog(entry: {
+    actorId: string;
+    actorEmail: string;
+    actorRole: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO audit_logs (actor_id, actor_email, actor_role, action, resource_type, resource_id, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+      [
+        entry.actorId,
+        entry.actorEmail,
+        entry.actorRole,
+        entry.action,
+        entry.resourceType,
+        entry.resourceId,
+        JSON.stringify(entry.metadata ?? {}),
+      ],
+    );
+  }
+
+  async listAuditLogs(limit = 50) {
+    const res = await this.pool.query(
+      `SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT $1`,
+      [limit],
     );
     return res.rows;
   }

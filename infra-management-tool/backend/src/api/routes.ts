@@ -188,9 +188,19 @@ export function registerRoutes(deps: {
     },
   );
 
-  app.get('/api/requests', { preHandler: authGuard }, async () => {
-    const requests = await repository.listRequests();
-    return { requests };
+  app.get<{ Querystring: { limit?: string; offset?: string } }>(
+    '/api/requests',
+    { preHandler: authGuard },
+    async (req) => {
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25)));
+      const offset = Math.max(0, Number(req.query.offset ?? 0));
+      return repository.listRequests(limit, offset);
+    },
+  );
+
+  app.get('/api/audit-logs', { preHandler: adminGuard }, async () => {
+    const logs = await repository.listAuditLogs(50);
+    return { logs };
   });
 
   app.get<{ Params: { id: string } }>(
@@ -309,6 +319,14 @@ export function registerRoutes(deps: {
 
       await repository.updateStatus(id, { status: 'PROVISIONING', approver_id: user.id });
       await repository.addEvent(id, 'approval_gate', 'succeeded', `Approved by ${user.name}.`);
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'REQUEST_APPROVED',
+        resourceType: 'infra_request',
+        resourceId: String(id),
+      });
       await provisionQueue.add(`provision-${id}`, { requestId: id, action: 'provision' });
 
       return { ok: true, id, status: 'PROVISIONING' };
@@ -368,6 +386,14 @@ export function registerRoutes(deps: {
       }
 
       await repository.updateStatus(id, { status: 'DESTROYING' });
+      await repository.recordAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'RESOURCE_DESTROY_TRIGGERED',
+        resourceType: 'infra_request',
+        resourceId: String(id),
+      });
       await provisionQueue.add(`destroy-${id}`, { requestId: id, action: 'destroy' });
       return { ok: true, id, status: 'DESTROYING' };
     },
