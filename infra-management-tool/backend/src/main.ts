@@ -1,7 +1,7 @@
 import cors from '@fastify/cors';
 import Fastify from 'fastify';
 import { registerRoutes } from './api/routes';
-import { getConfig } from './config/env';
+import { assertSafeProductionConfig, getConfig } from './config/env';
 import { AwxClient } from './integrations/awx.client';
 import { GitLabClient } from './integrations/gitlab.client';
 import {
@@ -16,6 +16,7 @@ import { QuotaService } from './quotas/quota.service';
 
 async function bootstrap(): Promise<void> {
   const config = getConfig();
+  assertSafeProductionConfig(config);
   const app = Fastify({ logger: { level: config.LOG_LEVEL } });
   await app.register(cors, { origin: true });
 

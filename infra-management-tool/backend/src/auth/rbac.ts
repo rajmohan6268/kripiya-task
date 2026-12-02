@@ -103,9 +103,34 @@ export function verifySessionToken(token: string, secret: string): AuthUser | nu
 }
 
 /**
- * Extracts NameID and memberOf/Role AttributeValues from a SAML 2.0 XML Response.
+ * Extracts NameID and memberOf/Role AttributeValues from a SAML 2.0 XML Response,
+ * enforcing optional Conditions expiry, Audience, and Signature presence.
  */
-export function parseSamlAssertionXml(xml: string): { email: string; groups: string[] } {
+export function parseSamlAssertionXml(
+  xml: string,
+  options?: { requireSignature?: boolean; expectedAudience?: string },
+): { email: string; groups: string[] } {
+  if (options?.requireSignature && !/<(?:[a-z0-9]+:)?Signature\b/i.test(xml)) {
+    throw new Error('SAML Assertion missing required XML <Signature>');
+  }
+
+  const notOnOrAfterMatch = xml.match(/NotOnOrAfter=["']([^"']+)["']/i);
+  if (notOnOrAfterMatch?.[1]) {
+    const expiresAt = Date.parse(notOnOrAfterMatch[1]);
+    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
+      throw new Error('SAML Assertion has expired (NotOnOrAfter)');
+    }
+  }
+
+  if (options?.expectedAudience) {
+    const audMatch = xml.match(
+      /<(?:[a-z0-9]+:)?Audience[^>]*>([^<]+)<\/(?:[a-z0-9]+:)?Audience>/i,
+    );
+    if (!audMatch || audMatch[1].trim() !== options.expectedAudience) {
+      throw new Error('SAML Assertion Audience mismatch');
+    }
+  }
+
   const nameIdMatch = xml.match(/<(?:[a-z0-9]+:)?NameID[^>]*>([^<]+)<\/(?:[a-z0-9]+:)?NameID>/i);
   const email = nameIdMatch?.[1]?.trim() ?? '';
   if (!email) {

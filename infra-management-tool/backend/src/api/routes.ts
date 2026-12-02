@@ -109,7 +109,10 @@ export function registerRoutes(deps: {
     try {
       const raw = parsed.data.samlResponse.trim();
       const xml = raw.startsWith('<') ? raw : Buffer.from(raw, 'base64').toString('utf8');
-      const { email, groups } = parseSamlAssertionXml(xml);
+      const { email, groups } = parseSamlAssertionXml(xml, {
+        requireSignature: config.SAML_REQUIRE_SIGNATURE,
+        expectedAudience: config.SAML_AUDIENCE,
+      });
       const user = {
         id: `saml-${email.split('@')[0]}`,
         name: `${email.split('@')[0]} (SAML)`,
