@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool } from "pg";
 
 export interface QuotaCheckInput {
   teamId: string;
@@ -23,7 +23,7 @@ export interface TeamQuota {
 export class QuotaExceededError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'QuotaExceededError';
+    this.name = "QuotaExceededError";
   }
 }
 
@@ -31,7 +31,9 @@ export class QuotaService {
   constructor(private readonly pool: Pool) {}
 
   async listQuotas(): Promise<TeamQuota[]> {
-    const res = await this.pool.query<TeamQuota>('SELECT * FROM team_quotas ORDER BY team_id');
+    const res = await this.pool.query<TeamQuota>(
+      "SELECT * FROM team_quotas ORDER BY team_id",
+    );
     return res.rows;
   }
 
@@ -70,7 +72,7 @@ export class QuotaService {
     }>,
   ): Promise<TeamQuota | null> {
     const existingRes = await this.pool.query<TeamQuota>(
-      'SELECT * FROM team_quotas WHERE team_id = $1',
+      "SELECT * FROM team_quotas WHERE team_id = $1",
       [teamId],
     );
     const existing = existingRes.rows[0];
@@ -88,7 +90,9 @@ export class QuotaService {
       nextRam < existing.used_ram_gb ||
       nextDisk < existing.used_disk_gb
     ) {
-      throw new QuotaExceededError('New quota limit cannot be lower than current usage');
+      throw new QuotaExceededError(
+        "New quota limit cannot be lower than current usage",
+      );
     }
 
     const res = await this.pool.query<TeamQuota>(
@@ -101,22 +105,32 @@ export class QuotaService {
     return res.rows[0] ?? null;
   }
 
-  async deleteTeam(teamId: string): Promise<'deleted' | 'not_found' | 'in_use'> {
-    const existing = await this.pool.query('SELECT 1 FROM team_quotas WHERE team_id = $1', [
-      teamId,
-    ]);
-    if (existing.rows.length === 0) return 'not_found';
+  async deleteTeam(
+    teamId: string,
+  ): Promise<"deleted" | "not_found" | "in_use"> {
+    const existing = await this.pool.query(
+      "SELECT 1 FROM team_quotas WHERE team_id = $1",
+      [teamId],
+    );
+    if (existing.rows.length === 0) return "not_found";
 
     const [usersRef, reqsRef] = await Promise.all([
-      this.pool.query('SELECT 1 FROM portal_users WHERE team_id = $1 LIMIT 1', [teamId]),
-      this.pool.query('SELECT 1 FROM infra_requests WHERE team_id = $1 LIMIT 1', [teamId]),
+      this.pool.query("SELECT 1 FROM portal_users WHERE team_id = $1 LIMIT 1", [
+        teamId,
+      ]),
+      this.pool.query(
+        "SELECT 1 FROM infra_requests WHERE team_id = $1 LIMIT 1",
+        [teamId],
+      ),
     ]);
     if (usersRef.rows.length > 0 || reqsRef.rows.length > 0) {
-      return 'in_use';
+      return "in_use";
     }
 
-    await this.pool.query('DELETE FROM team_quotas WHERE team_id = $1', [teamId]);
-    return 'deleted';
+    await this.pool.query("DELETE FROM team_quotas WHERE team_id = $1", [
+      teamId,
+    ]);
+    return "deleted";
   }
 
   /**
@@ -125,9 +139,9 @@ export class QuotaService {
   async checkAndReserve(input: QuotaCheckInput): Promise<void> {
     const client = await this.pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
       const res = await client.query<TeamQuota>(
-        'SELECT * FROM team_quotas WHERE team_id = $1 FOR UPDATE',
+        "SELECT * FROM team_quotas WHERE team_id = $1 FOR UPDATE",
         [input.teamId],
       );
       if (res.rows.length === 0) {
@@ -136,7 +150,9 @@ export class QuotaService {
       const q = res.rows[0];
 
       if (q.used_vms + 1 > q.max_vms) {
-        throw new QuotaExceededError(`VM count quota exceeded (${q.used_vms}/${q.max_vms})`);
+        throw new QuotaExceededError(
+          `VM count quota exceeded (${q.used_vms}/${q.max_vms})`,
+        );
       }
       if (q.used_vcpu + input.vcpu > q.max_vcpu) {
         throw new QuotaExceededError(
@@ -163,9 +179,9 @@ export class QuotaService {
          WHERE team_id = $1`,
         [input.teamId, input.vcpu, input.ramGb, input.diskGb],
       );
-      await client.query('COMMIT');
+      await client.query("COMMIT");
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query("ROLLBACK");
       throw err;
     } finally {
       client.release();

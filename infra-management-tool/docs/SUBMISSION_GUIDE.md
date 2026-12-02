@@ -112,12 +112,12 @@ _(All seeded users have password `password123`, stored as salted `scrypt` hashes
 ### 5. Quotas & RBAC (`QuotasTab.tsx`, `quota.service.ts`)
 
 - **Atomic Quota Enforcement:** Reserves `1` VM, `vCPU`, `RAM`, and `Disk` inside a PostgreSQL `FOR UPDATE` transaction; rejects oversized requests with `409 QuotaExceeded` and releases quota on rejection, failure, or destroy.
-- **Admin Quota Editor (`PATCH /api/quotas/:teamId`):** Admins can edit team limits directly in the UI (preventing limits below current usage).
-- **Active Session & Immutable Audit Log:** Shows the signed-in user's role/groups and an admin-only `audit_logs` table recording approvals, policy changes, quota updates, lease renewals, destroys, and logouts.
+- **Admin Team & Quota CRUD (`POST /api/teams`, `PATCH /api/quotas/:teamId`, `DELETE /api/teams/:teamId`):** Admins can create new teams with custom limits (**Create Team & Quota**), edit team names and quota limits (preventing limits below current usage), and delete unused teams (`409 TeamInUse` if users or requests are assigned).
+- **Active Session & Immutable Audit Log:** Shows the signed-in user's role/groups and an admin-only `audit_logs` table recording approvals, policy changes, team/quota updates, lease renewals, destroys, and logouts.
 
 ### 6. Users (Admin) (`UsersTab.tsx`, `user.repository.ts`)
 
-- **Admin-Only User CRUD (`GET/POST/PATCH/DELETE /api/users`):** Guarded by `admin` role (`403` for non-admins). Create new users (automatically assigning SAML/LDAP group DNs and hashing passwords with `scrypt`), change roles inline (`requester` / `approver` / `admin`), or delete users (blocks deleting the currently signed-in admin). Newly created users can immediately sign in via LDAP.
+- **Admin-Only User CRUD (`GET/POST/PATCH/DELETE /api/users`):** Guarded by `admin` role (`403` for non-admins). Create new users (assigning Team, SAML/LDAP group DNs, and hashing passwords with `scrypt`), change team or role inline, or delete users (blocks deleting the currently signed-in admin). Newly created users can immediately sign in via LDAP.
 
 ---
 
