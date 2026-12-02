@@ -144,17 +144,15 @@ export class RequestRepository {
   }
 
   async renewLease(id: number, additionalHours: number): Promise<InfraRequest | null> {
-    const newExpiry = new Date(Date.now() + additionalHours * 3600 * 1000);
     const res = await this.pool.query<InfraRequest>(
       `UPDATE infra_requests
-       SET expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW()) + ($2 || ' hours')::interval,
-           lease_hours = COALESCE(lease_hours, 0) + $2,
+       SET expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW()) + ($2::int * INTERVAL '1 hour'),
+           lease_hours = COALESCE(lease_hours, 0) + $2::int,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
       [id, additionalHours],
     );
-    void newExpiry;
     return res.rows[0] ?? null;
   }
 

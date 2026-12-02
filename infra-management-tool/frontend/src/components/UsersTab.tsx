@@ -1,4 +1,5 @@
 import { AuthUser, Persona, PortalUser } from '../api/client';
+import { ActionButton } from './ActionButton';
 
 interface Props {
   user: AuthUser | null;
@@ -13,6 +14,7 @@ interface Props {
   setNewRole: (v: Persona) => void;
   newPassword: string;
   setNewPassword: (v: string) => void;
+  busyAction: string | null;
   onCreateUser: (e: React.FormEvent) => void;
   onRoleChange: (id: string, role: Persona) => void;
   onDeleteUser: (id: string) => void;
@@ -31,6 +33,7 @@ export function UsersTab({
   setNewRole,
   newPassword,
   setNewPassword,
+  busyAction,
   onCreateUser,
   onRoleChange,
   onDeleteUser,
@@ -99,7 +102,13 @@ export function UsersTab({
           </label>
         </div>
         <div style={{ marginTop: 14 }}>
-          <button type="submit">Create User</button>
+          <ActionButton
+            type="submit"
+            loading={busyAction === 'create-user'}
+            loadingText="Creating User..."
+          >
+            Create User
+          </ActionButton>
         </div>
       </form>
 
@@ -126,6 +135,7 @@ export function UsersTab({
                 <td>
                   <select
                     value={u.role}
+                    disabled={busyAction === `update-user-${u.id}` || busyAction === `delete-user-${u.id}`}
                     onChange={(e) => onRoleChange(u.id, e.target.value as Persona)}
                   >
                     <option value="requester">requester</option>
@@ -134,13 +144,15 @@ export function UsersTab({
                   </select>
                 </td>
                 <td>
-                  <button
+                  <ActionButton
                     className="danger"
-                    disabled={u.id === user.id}
+                    loading={busyAction === `delete-user-${u.id}`}
+                    loadingText="Deleting..."
+                    disabled={u.id === user.id || busyAction === `update-user-${u.id}`}
                     onClick={() => onDeleteUser(u.id)}
                   >
                     Delete
-                  </button>
+                  </ActionButton>
                 </td>
               </tr>
             ))}

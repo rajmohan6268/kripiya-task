@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { AuditLogEntry, AuthUser, TeamQuota } from '../api/client';
+import { ActionButton } from './ActionButton';
 
 interface Props {
   user: AuthUser | null;
   quotas: TeamQuota[];
   auditLogs: AuditLogEntry[];
+  busyAction: string | null;
   onUpdateQuota: (
     teamId: string,
     patch: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
   ) => void;
 }
 
-export function QuotasTab({ user, quotas, auditLogs, onUpdateQuota }: Props) {
+export function QuotasTab({ user, quotas, auditLogs, busyAction, onUpdateQuota }: Props) {
   const isAdmin = user?.role === 'admin';
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ max_vms: 6, max_vcpu: 24, max_ram_gb: 64, max_disk_gb: 500 });
@@ -96,19 +98,22 @@ export function QuotasTab({ user, quotas, auditLogs, onUpdateQuota }: Props) {
                   />
                 </label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                  <button
+                  <ActionButton
                     type="button"
                     className="success"
+                    loading={busyAction === `update-quota-${q.team_id}`}
+                    loadingText="Saving..."
                     onClick={() => {
                       onUpdateQuota(q.team_id, draft);
                       setEditingTeamId(null);
                     }}
                   >
                     Save
-                  </button>
+                  </ActionButton>
                   <button
                     type="button"
                     className="secondary"
+                    disabled={busyAction === `update-quota-${q.team_id}`}
                     onClick={() => setEditingTeamId(null)}
                   >
                     Cancel

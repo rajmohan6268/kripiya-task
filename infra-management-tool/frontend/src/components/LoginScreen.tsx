@@ -1,8 +1,11 @@
+import { ActionButton } from './ActionButton';
+
 interface Props {
   ldapUser: string;
   setLdapUser: (v: string) => void;
   ldapPass: string;
   setLdapPass: (v: string) => void;
+  busyAction: string | null;
   banner: { type: 'info' | 'error'; text: string } | null;
   onLdapLogin: (e: React.FormEvent) => void;
   onSamlLogin: (email: string, groupDn: string) => void;
@@ -13,10 +16,13 @@ export function LoginScreen({
   setLdapUser,
   ldapPass,
   setLdapPass,
+  busyAction,
   banner,
   onLdapLogin,
   onSamlLogin,
 }: Props) {
+  const isBusy = busyAction !== null;
+
   return (
     <div className="app-shell" style={{ maxWidth: 480, marginTop: 48 }}>
       <div className="card">
@@ -34,6 +40,7 @@ export function LoginScreen({
               value={ldapUser}
               onChange={(e) => setLdapUser(e.target.value)}
               placeholder="rajmohan / ananya / vikram"
+              disabled={isBusy}
               required
             />
           </label>
@@ -44,10 +51,13 @@ export function LoginScreen({
               value={ldapPass}
               onChange={(e) => setLdapPass(e.target.value)}
               placeholder="password123"
+              disabled={isBusy}
               required
             />
           </label>
-          <button type="submit">Sign In with LDAP</button>
+          <ActionButton type="submit" loading={busyAction === 'login'} loadingText="Signing in..." disabled={isBusy}>
+            Sign In with LDAP
+          </ActionButton>
         </form>
 
         <hr style={{ borderColor: '#334155', margin: '20px 0' }} />
@@ -56,33 +66,42 @@ export function LoginScreen({
           Or test <strong>SAML 2.0 Assertion</strong> SSO:
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button
+          <ActionButton
             type="button"
             className="secondary"
+            loading={busyAction === 'saml'}
+            loadingText="Signing in via SAML..."
+            disabled={isBusy}
             onClick={() =>
               onSamlLogin('rajmohan@example.com', 'cn=developers,ou=groups,dc=example,dc=com')
             }
           >
             SAML SSO: Rajmohan (Requester)
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             type="button"
             className="secondary"
+            loading={busyAction === 'saml'}
+            loadingText="Signing in via SAML..."
+            disabled={isBusy}
             onClick={() =>
               onSamlLogin('ananya@example.com', 'cn=infra-approvers,ou=groups,dc=example,dc=com')
             }
           >
             SAML SSO: Ananya (Approver)
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             type="button"
             className="secondary"
+            loading={busyAction === 'saml'}
+            loadingText="Signing in via SAML..."
+            disabled={isBusy}
             onClick={() =>
               onSamlLogin('vikram@example.com', 'cn=infra-admins,ou=groups,dc=example,dc=com')
             }
           >
             SAML SSO: Vikram (Admin)
-          </button>
+          </ActionButton>
         </div>
       </div>
     </div>

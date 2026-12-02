@@ -1,4 +1,5 @@
 import { ApprovalPolicy, CatalogBlueprint } from '../api/client';
+import { ActionButton } from './ActionButton';
 
 interface Props {
   blueprints: CatalogBlueprint[];
@@ -19,6 +20,7 @@ interface Props {
   setDiskGb: (v: number) => void;
   leaseHours: number | null;
   setLeaseHours: (v: number | null) => void;
+  busyAction: string | null;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -71,8 +73,10 @@ export function CatalogTab({
   setDiskGb,
   leaseHours,
   setLeaseHours,
+  busyAction,
   onSubmit,
 }: Props) {
+  const isSubmitting = busyAction === 'submit-request';
   const estimatedCost = selectedBlueprint
     ? estimateMonthlyCost(selectedBlueprint.target, vcpu, ramGb, diskGb)
     : 0;
@@ -201,7 +205,13 @@ export function CatalogTab({
           </div>
 
           <div style={{ marginTop: 16 }}>
-            <button type="submit">Generate HCL &amp; Submit Request</button>
+            <ActionButton
+              type="submit"
+              loading={isSubmitting}
+              loadingText="Generating HCL & Submitting..."
+            >
+              Generate HCL &amp; Submit Request
+            </ActionButton>
           </div>
         </form>
       )}

@@ -1,9 +1,11 @@
 import { ApprovalMode, ApprovalPolicy, InfraRequest, Persona } from '../api/client';
+import { ActionButton } from './ActionButton';
 
 interface Props {
   pendingApprovals: InfraRequest[];
   policies: ApprovalPolicy[];
   role: Persona;
+  busyAction: string | null;
   onApprove: (id: number) => void;
   onReject: (id: number) => void;
   onUpdatePolicy: (
@@ -21,6 +23,7 @@ export function ApprovalsTab({
   pendingApprovals,
   policies,
   role,
+  busyAction,
   onApprove,
   onReject,
   onUpdatePolicy,
@@ -56,20 +59,24 @@ export function ApprovalsTab({
                   </td>
                   <td>{r.environment}</td>
                   <td style={{ display: 'flex', gap: 8 }}>
-                    <button
+                    <ActionButton
                       className="success"
-                      disabled={role === 'requester'}
+                      loading={busyAction === `approve-${r.id}`}
+                      loadingText="Approving..."
+                      disabled={role === 'requester' || busyAction === `reject-${r.id}`}
                       onClick={() => onApprove(r.id)}
                     >
                       Approve
-                    </button>
-                    <button
+                    </ActionButton>
+                    <ActionButton
                       className="danger"
-                      disabled={role === 'requester'}
+                      loading={busyAction === `reject-${r.id}`}
+                      loadingText="Rejecting..."
+                      disabled={role === 'requester' || busyAction === `approve-${r.id}`}
                       onClick={() => onReject(r.id)}
                     >
                       Reject
-                    </button>
+                    </ActionButton>
                   </td>
                 </tr>
               ))}
@@ -106,7 +113,7 @@ export function ApprovalsTab({
                 <td>
                   <select
                     value={pol.mode}
-                    disabled={!isAdmin}
+                    disabled={!isAdmin || busyAction === `update-policy-${pol.id}`}
                     onChange={(e) =>
                       onUpdatePolicy(pol.id, { mode: e.target.value as ApprovalMode })
                     }
@@ -143,14 +150,16 @@ export function ApprovalsTab({
                   />
                 </td>
                 <td>
-                  <button
+                  <ActionButton
                     type="button"
                     className={pol.enabled ? 'success' : 'secondary'}
+                    loading={busyAction === `update-policy-${pol.id}`}
+                    loadingText="Saving..."
                     disabled={!isAdmin}
                     onClick={() => onUpdatePolicy(pol.id, { enabled: !pol.enabled })}
                   >
                     {pol.enabled ? 'Enabled' : 'Disabled'}
-                  </button>
+                  </ActionButton>
                 </td>
               </tr>
             ))}

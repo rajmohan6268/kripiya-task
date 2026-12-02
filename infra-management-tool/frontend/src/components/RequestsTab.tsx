@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { InfraRequest, RequestEvent } from '../api/client';
+import { ActionButton } from './ActionButton';
 
 interface Props {
   requests: InfraRequest[];
   selectedReq: { request: InfraRequest; events: RequestEvent[] } | null;
+  busyAction: string | null;
   onInspect: (id: number) => void;
   onDestroy: (id: number) => void;
   onRenew: (id: number) => void;
@@ -19,7 +21,14 @@ function downloadHcl(vmName: string, hcl: string) {
   URL.revokeObjectURL(url);
 }
 
-export function RequestsTab({ requests, selectedReq, onInspect, onDestroy, onRenew }: Props) {
+export function RequestsTab({
+  requests,
+  selectedReq,
+  busyAction,
+  onInspect,
+  onDestroy,
+  onRenew,
+}: Props) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [envFilter, setEnvFilter] = useState('ALL');
@@ -93,18 +102,35 @@ export function RequestsTab({ requests, selectedReq, onInspect, onDestroy, onRen
                   {r.expires_at ? new Date(r.expires_at).toLocaleString() : 'Never'}
                 </td>
                 <td style={{ display: 'flex', gap: 6 }}>
-                  <button className="secondary" onClick={() => onInspect(r.id)}>
+                  <ActionButton
+                    className="secondary"
+                    loading={busyAction === `inspect-${r.id}`}
+                    loadingText="Loading..."
+                    onClick={() => onInspect(r.id)}
+                  >
                     Inspect
-                  </button>
+                  </ActionButton>
                   {r.status === 'COMPLETED' && r.expires_at && (
-                    <button className="secondary" onClick={() => onRenew(r.id)}>
+                    <ActionButton
+                      className="secondary"
+                      loading={busyAction === `renew-${r.id}`}
+                      loadingText="Renewing..."
+                      disabled={busyAction === `destroy-${r.id}`}
+                      onClick={() => onRenew(r.id)}
+                    >
                       Renew (+72h)
-                    </button>
+                    </ActionButton>
                   )}
                   {r.status === 'COMPLETED' && (
-                    <button className="danger" onClick={() => onDestroy(r.id)}>
+                    <ActionButton
+                      className="danger"
+                      loading={busyAction === `destroy-${r.id}`}
+                      loadingText="Destroying..."
+                      disabled={busyAction === `renew-${r.id}`}
+                      onClick={() => onDestroy(r.id)}
+                    >
                       Destroy
-                    </button>
+                    </ActionButton>
                   )}
                 </td>
               </tr>

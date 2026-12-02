@@ -12,6 +12,7 @@ import {
   RequestEvent,
   TeamQuota,
 } from './api/client';
+import { ActionButton } from './components/ActionButton';
 import { ApprovalsTab } from './components/ApprovalsTab';
 import { CatalogTab } from './components/CatalogTab';
 import { LoginScreen } from './components/LoginScreen';
@@ -22,7 +23,7 @@ import { UsersTab } from './components/UsersTab';
 type Tab = 'catalog' | 'requests' | 'approvals' | 'quotas' | 'users';
 
 export default function App() {
-  const [persona, setPersona] = useState<Persona>('requester');
+  const [persona] = useState<Persona>('requester');
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem('infra_portal_token'),
   );
@@ -55,10 +56,13 @@ export default function App() {
   const [diskGb, setDiskGb] = useState(40);
   const [os, setOs] = useState('Ubuntu 24.04 LTS');
   const [leaseHours, setLeaseHours] = useState<number | null>(168);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [initialLoading, setInitialLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
 
-  async function refreshAll() {
+  async function refreshAll(showLoader = false) {
     if (!token) return;
+    if (showLoader) setInitialLoading(true);
     try {
       const [me, cat, q, reqs, polRes] = await Promise.all([
         api.getMe(persona, token),
@@ -97,21 +101,23 @@ export default function App() {
         setUser(null);
       }
       setBanner({ type: 'error', text: message });
+    } finally {
+      if (showLoader) setInitialLoading(false);
     }
   }
 
   useEffect(() => {
-    refreshAll();
-  }, [persona, token]);
+    refreshAll(true);
+  }, [token]);
 
   useEffect(() => {
     const hasInFlight = requests.some((r) =>
       ['PROVISIONING', 'CONFIGURING', 'DESTROYING'].includes(r.status),
     );
     if (!hasInFlight) return;
-    const timer = setInterval(refreshAll, 1500);
+    const timer = setInterval(() => refreshAll(false), 1500);
     return () => clearInterval(timer);
-  }, [requests, persona, token, selectedReq?.request.id]);
+  }, [requests, token, selectedReq?.request.id]);
 
   function selectBlueprint(bp: CatalogBlueprint) {
     setSelectedBlueprint(bp);
@@ -123,21 +129,13 @@ export default function App() {
 
   async function handleSubmitRequest(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedBlueprint) return;
+    if (!selectedBlueprint || busyAction) return;
     setBanner(null);
+    setBusyAction('submit-request');
     try {
       const res = await api.createRequest(
         persona,
-        {
-          blueprintId: selectedBlueprint.id,
-          vmName,
-          environment,
-          vcpu,
-          ramGb,
-          diskGb,
-          os,
-          leaseHours,
-        },
+        { blueprintId: selectedBlueprint.id, vmName, environment, vcpu, ramGb, diskGb, os, leaseHours },
         token,
       );
       setBanner({
@@ -146,59 +144,91 @@ export default function App() {
       });
       setTab('requests');
       setSelectedReq(await api.getRequestDetail(persona, res.request.id, token));
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleInspect(id: number) {
+    if (busyAction) return;
+    setBusyAction(`inspect-${id}`);
+    try {
+      setSelectedReq(await api.getRequestDetail(persona, id, token));
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleApprove(id: number) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`approve-${id}`);
     try {
       await api.approveRequest(persona, id, token);
       setBanner({ type: 'info', text: `Request #${id} approved and queued for provisioning.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleReject(id: number) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`reject-${id}`);
     try {
       await api.rejectRequest(persona, id, 'Does not meet cost/sizing policy', token);
       setBanner({ type: 'info', text: `Request #${id} rejected and quota released.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleDestroy(id: number) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`destroy-${id}`);
     try {
       await api.destroyRequest(persona, id, token);
       setBanner({ type: 'info', text: `Destroy pipeline triggered for Request #${id}.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleRenewLease(id: number) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`renew-${id}`);
     try {
       await api.renewLease(persona, id, 72, token);
       setBanner({ type: 'info', text: `Lease extended by +72 hours for Request #${id}.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleLdapLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction('login');
     try {
       const res = await api.ldapLogin(ldapUser, ldapPass);
       localStorage.setItem('infra_portal_token', res.token);
@@ -206,11 +236,15 @@ export default function App() {
       setBanner({ type: 'info', text: `Signed in via LDAP as ${res.user.name} (role: ${res.user.role}).` });
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleSamlLogin(email: string, groupDn: string) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction('saml');
     const sampleXml = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:Subject><saml:NameID>${email}</saml:NameID></saml:Subject><saml:AttributeStatement><saml:Attribute Name="memberOf"><saml:AttributeValue>${groupDn}</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion></samlp:Response>`;
     try {
       const res = await api.samlCallback(sampleXml);
@@ -219,23 +253,32 @@ export default function App() {
       setBanner({ type: 'info', text: `Signed in via SAML 2.0 Assertion as ${res.user.email} (role: ${res.user.role}).` });
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleLogout() {
+    if (busyAction) return;
+    setBusyAction('logout');
     try {
       await api.logout(persona, token);
     } catch {
       // Ignore if token was already expired
+    } finally {
+      localStorage.removeItem('infra_portal_token');
+      setToken(null);
+      setUser(null);
+      setBusyAction(null);
+      setBanner({ type: 'info', text: 'Signed out and session token revoked.' });
     }
-    localStorage.removeItem('infra_portal_token');
-    setToken(null);
-    setBanner({ type: 'info', text: 'Signed out and session token revoked.' });
   }
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction('create-user');
     try {
       await api.createUser(
         persona,
@@ -246,53 +289,59 @@ export default function App() {
       setNewName('');
       setNewEmail('');
       setBanner({ type: 'info', text: `User '${newUsername}' created.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleRoleChange(id: string, role: Persona) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`update-user-${id}`);
     try {
       await api.updateUser(persona, id, { role }, token);
       setBanner({ type: 'info', text: `Updated role for user ${id} to ${role}.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleDeleteUser(id: string) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`delete-user-${id}`);
     try {
       await api.deleteUser(persona, id, token);
       setBanner({ type: 'info', text: `Deleted user ${id}.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
   async function handleUpdatePolicy(
     id: number,
-    patch: {
-      mode?: ApprovalMode;
-      max_auto_vcpu?: number;
-      max_auto_ram_gb?: number;
-      enabled?: boolean;
-    },
+    patch: { mode?: ApprovalMode; max_auto_vcpu?: number; max_auto_ram_gb?: number; enabled?: boolean },
   ) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`update-policy-${id}`);
     try {
       const res = await api.updateApprovalPolicy(persona, id, patch, token);
-      setBanner({
-        type: 'info',
-        text: `Updated '${res.policy.environment}' approval policy (${res.policy.mode}).`,
-      });
-      await refreshAll();
+      setBanner({ type: 'info', text: `Updated '${res.policy.environment}' approval policy (${res.policy.mode}).` });
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -300,13 +349,17 @@ export default function App() {
     teamId: string,
     patch: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
   ) {
+    if (busyAction) return;
     setBanner(null);
+    setBusyAction(`update-quota-${teamId}`);
     try {
       await api.updateQuota(persona, teamId, patch, token);
       setBanner({ type: 'info', text: `Updated quota limits for team '${teamId}'.` });
-      await refreshAll();
+      await refreshAll(false);
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -319,6 +372,7 @@ export default function App() {
         setLdapUser={setLdapUser}
         ldapPass={ldapPass}
         setLdapPass={setLdapPass}
+        busyAction={busyAction}
         banner={banner}
         onLdapLogin={handleLdapLogin}
         onSamlLogin={handleSamlLogin}
@@ -340,9 +394,15 @@ export default function App() {
             </span>
           )}
           {user && <span className="badge">{user.role}</span>}
-          <button type="button" className="danger" onClick={handleLogout}>
+          <ActionButton
+            type="button"
+            className="danger"
+            loading={busyAction === 'logout'}
+            loadingText="Logging out..."
+            onClick={handleLogout}
+          >
             Logout
-          </button>
+          </ActionButton>
         </div>
       </header>
 
@@ -365,6 +425,7 @@ export default function App() {
       </nav>
 
       {banner && <div className={`alert ${banner.type}`}>{banner.text}</div>}
+      {initialLoading && <div className="alert info">Loading portal data...</div>}
 
       {tab === 'catalog' && (
         <CatalogTab
@@ -386,6 +447,7 @@ export default function App() {
           setDiskGb={setDiskGb}
           leaseHours={leaseHours}
           setLeaseHours={setLeaseHours}
+          busyAction={busyAction}
           onSubmit={handleSubmitRequest}
         />
       )}
@@ -394,7 +456,8 @@ export default function App() {
         <RequestsTab
           requests={requests}
           selectedReq={selectedReq}
-          onInspect={async (id) => setSelectedReq(await api.getRequestDetail(persona, id, token))}
+          busyAction={busyAction}
+          onInspect={handleInspect}
           onDestroy={handleDestroy}
           onRenew={handleRenewLease}
         />
@@ -405,6 +468,7 @@ export default function App() {
           pendingApprovals={pendingApprovals}
           policies={policies}
           role={user?.role ?? persona}
+          busyAction={busyAction}
           onApprove={handleApprove}
           onReject={handleReject}
           onUpdatePolicy={handleUpdatePolicy}
@@ -416,6 +480,7 @@ export default function App() {
           user={user}
           quotas={quotas}
           auditLogs={auditLogs}
+          busyAction={busyAction}
           onUpdateQuota={handleUpdateQuota}
         />
       )}
@@ -434,6 +499,7 @@ export default function App() {
           setNewRole={setNewRole}
           newPassword={newPassword}
           setNewPassword={setNewPassword}
+          busyAction={busyAction}
           onCreateUser={handleCreateUser}
           onRoleChange={handleRoleChange}
           onDeleteUser={handleDeleteUser}
