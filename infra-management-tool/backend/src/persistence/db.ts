@@ -2,7 +2,11 @@ import { Pool } from 'pg';
 import { hashPassword } from '../auth/password';
 
 export function createDbPool(databaseUrl: string): Pool {
-  return new Pool({ connectionString: databaseUrl });
+  const needsSsl = databaseUrl.includes('render.com') || databaseUrl.includes('sslmode=require');
+  return new Pool({
+    connectionString: databaseUrl,
+    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  });
 }
 
 export async function runMigrationsAndSeed(pool: Pool): Promise<void> {
