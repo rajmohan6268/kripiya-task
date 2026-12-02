@@ -51,4 +51,32 @@ Provide `PM_API_TOKEN_ID` / `PM_API_TOKEN_SECRET` and `AWS_ACCESS_KEY_ID` / `AWS
 
 ## 4. SAML 2.0 / LDAP RBAC
 
-In `mock` mode, the portal maps LDAP-style group DNs (`cn=developers,...`, `cn=infra-approvers,...`, `cn=infra-admins,...`) via `mapGroupsToRole()` in `backend/src/auth/rbac.ts`. To connect a live LDAP directory or SAML IdP (e.g., Keycloak / OpenLDAP), set `AUTH_MODE=ldap` and configure `LDAP_URL`, `LDAP_BIND_DN`, `LDAP_BIND_PASSWORD`, and `LDAP_BASE_DN` in `.env`.
+1. **Generate a strong `SESSION_SECRET`** (startup refuses non-mock `AUTH_MODE` if the default secret is still set):
+   ```env
+   SESSION_SECRET=<32+-char-random-secret>
+   ```
+2. **For Live LDAP (`AUTH_MODE=ldap`):**
+   ```env
+   AUTH_MODE=ldap
+   LDAP_URL=ldap://ldap.example.com:389
+   LDAP_BIND_DN=cn=readonly,dc=example,dc=com
+   LDAP_BIND_PASSWORD=<BIND_PASSWORD>
+   LDAP_BASE_DN=ou=users,dc=example,dc=com
+   ```
+   The backend binds with `LDAP_BIND_DN`, searches `(uid|mail|cn=<username>)`, binds as the user's DN to verify password, and maps `memberOf` DNs (`infra-admins` → `admin`, `infra-approvers` → `approver`, `developers` → `requester`).
+3. **For Live SAML 2.0 (`AUTH_MODE=saml`):**
+   ```env
+   AUTH_MODE=saml
+   SAML_REQUIRE_SIGNATURE=true
+   SAML_AUDIENCE=https://infra-portal.example.com
+   ```
+   Configure your IdP (Keycloak / Okta / Entra ID) ACS URL to `http://<portal-host>:3200/api/auth/saml/callback`.
+
+---
+
+## 5. Apply Changes
+
+After updating `.env`, recreate `backend` so it loads the new environment variables:
+```bash
+docker compose up -d backend
+```
