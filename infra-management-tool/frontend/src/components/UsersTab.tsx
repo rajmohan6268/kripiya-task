@@ -1,0 +1,152 @@
+import { AuthUser, Persona, PortalUser } from '../api/client';
+
+interface Props {
+  user: AuthUser | null;
+  users: PortalUser[];
+  newUsername: string;
+  setNewUsername: (v: string) => void;
+  newName: string;
+  setNewName: (v: string) => void;
+  newEmail: string;
+  setNewEmail: (v: string) => void;
+  newRole: Persona;
+  setNewRole: (v: Persona) => void;
+  newPassword: string;
+  setNewPassword: (v: string) => void;
+  onCreateUser: (e: React.FormEvent) => void;
+  onRoleChange: (id: string, role: Persona) => void;
+  onDeleteUser: (id: string) => void;
+}
+
+export function UsersTab({
+  user,
+  users,
+  newUsername,
+  setNewUsername,
+  newName,
+  setNewName,
+  newEmail,
+  setNewEmail,
+  newRole,
+  setNewRole,
+  newPassword,
+  setNewPassword,
+  onCreateUser,
+  onRoleChange,
+  onDeleteUser,
+}: Props) {
+  if (user?.role !== 'admin') {
+    return (
+      <div className="card">
+        <h3>Admin Access Required</h3>
+        <p style={{ color: '#94a3b8' }}>
+          Switch persona to <strong>Vikram (infra-admins → admin)</strong> or sign in as an admin
+          via LDAP/SAML to manage portal users.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <form className="card" onSubmit={onCreateUser}>
+        <h3>Create Portal User</h3>
+        <div className="form-grid">
+          <label>
+            Username
+            <input
+              value={newUsername}
+              onChange={(e) => setNewUsername(e.target.value)}
+              placeholder="jdoe"
+              required
+            />
+          </label>
+          <label>
+            Full Name
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Jane Doe"
+              required
+            />
+          </label>
+          <label>
+            Email
+            <input
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="jane@example.com"
+              required
+            />
+          </label>
+          <label>
+            Role (SAML/LDAP Group)
+            <select value={newRole} onChange={(e) => setNewRole(e.target.value as Persona)}>
+              <option value="requester">requester (developers)</option>
+              <option value="approver">approver (infra-approvers)</option>
+              <option value="admin">admin (infra-admins)</option>
+            </select>
+          </label>
+          <label>
+            Initial Password
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <button type="submit">Create User</button>
+        </div>
+      </form>
+
+      <div className="card">
+        <h3>Portal Users ({users.length})</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Team</th>
+              <th>Role</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>{u.username}</td>
+                <td>{u.name}</td>
+                <td>{u.email}</td>
+                <td>{u.team_id}</td>
+                <td>
+                  <select
+                    value={u.role}
+                    onChange={(e) => onRoleChange(u.id, e.target.value as Persona)}
+                  >
+                    <option value="requester">requester</option>
+                    <option value="approver">approver</option>
+                    <option value="admin">admin</option>
+                  </select>
+                </td>
+                <td>
+                  <button
+                    className="danger"
+                    disabled={u.id === user.id}
+                    onClick={() => onDeleteUser(u.id)}
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

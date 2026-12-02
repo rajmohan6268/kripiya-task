@@ -76,6 +76,16 @@ export interface PortalUser {
   role: Persona;
 }
 
+export interface AuditLogEntry {
+  id: number;
+  actor_email: string;
+  actor_role: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  created_at: string;
+}
+
 async function apiFetch<T>(
   path: string,
   persona: Persona,
@@ -122,8 +132,15 @@ export const api = {
     apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p, undefined, token),
   getQuotas: (p: Persona, token?: string | null) =>
     apiFetch<{ quotas: TeamQuota[] }>('/api/quotas', p, undefined, token),
-  getRequests: (p: Persona, token?: string | null) =>
-    apiFetch<{ requests: InfraRequest[] }>('/api/requests', p, undefined, token),
+  getRequests: (p: Persona, token?: string | null, limit = 25, offset = 0) =>
+    apiFetch<{ requests: InfraRequest[]; total: number }>(
+      `/api/requests?limit=${limit}&offset=${offset}`,
+      p,
+      undefined,
+      token,
+    ),
+  listAuditLogs: (p: Persona, token?: string | null) =>
+    apiFetch<{ logs: AuditLogEntry[] }>('/api/audit-logs', p, undefined, token),
   getRequestDetail: (p: Persona, id: number, token?: string | null) =>
     apiFetch<{ request: InfraRequest; events: RequestEvent[] }>(
       `/api/requests/${id}`,
