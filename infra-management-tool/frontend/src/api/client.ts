@@ -1,6 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3200";
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3200';
 
-export type Persona = "requester" | "approver" | "admin";
+export type Persona = 'requester' | 'approver' | 'admin';
 
 export interface AuthUser {
   id: string;
@@ -9,7 +9,7 @@ export interface AuthUser {
   teamId: string;
   groups: string[];
   role: Persona;
-  authSource?: "saml-mock" | "saml" | "ldap";
+  authSource?: 'saml-mock' | 'saml' | 'ldap';
 }
 
 export interface CatalogBlueprint {
@@ -86,7 +86,7 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
-export type ApprovalMode = "auto" | "threshold" | "manual";
+export type ApprovalMode = 'auto' | 'threshold' | 'manual';
 
 export interface ApprovalPolicy {
   id: number;
@@ -100,36 +100,27 @@ export interface ApprovalPolicy {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  username: "Username",
-  name: "Full Name",
-  email: "Email address",
-  password: "Password",
-  vmName: "VM Hostname",
-  vcpu: "vCPU",
-  ramGb: "RAM (GB)",
-  diskGb: "Disk (GB)",
-  max_vms: "Max VMs",
-  max_vcpu: "Max vCPU",
-  max_ram_gb: "Max RAM (GB)",
-  max_disk_gb: "Max Disk (GB)",
+  username: 'Username',
+  name: 'Full Name',
+  email: 'Email address',
+  password: 'Password',
+  vmName: 'VM Hostname',
+  vcpu: 'vCPU',
+  ramGb: 'RAM (GB)',
+  diskGb: 'Disk (GB)',
+  max_vms: 'Max VMs',
+  max_vcpu: 'Max vCPU',
+  max_ram_gb: 'Max RAM (GB)',
+  max_disk_gb: 'Max Disk (GB)',
 };
 
-function formatIssue(issue: {
-  path?: Array<string | number>;
-  message?: string;
-}): string {
-  const rawField = issue.path?.[0] ? String(issue.path[0]) : "";
+function formatIssue(issue: { path?: Array<string | number>; message?: string }): string {
+  const rawField = issue.path?.[0] ? String(issue.path[0]) : '';
   const label = FIELD_LABELS[rawField] ?? rawField;
-  const msg = (issue.message ?? "Invalid value")
-    .replace(
-      /^String must contain at least (\d+) character\(s\)$/,
-      "must be at least $1 characters",
-    )
-    .replace(
-      /^String must contain at most (\d+) character\(s\)$/,
-      "must be at most $1 characters",
-    )
-    .replace(/^Invalid email$/, "must be a valid email address");
+  const msg = (issue.message ?? 'Invalid value')
+    .replace(/^String must contain at least (\d+) character\(s\)$/, 'must be at least $1 characters')
+    .replace(/^String must contain at most (\d+) character\(s\)$/, 'must be at most $1 characters')
+    .replace(/^Invalid email$/, 'must be a valid email address');
   return label ? `${label} ${msg}.` : `${msg}.`;
 }
 
@@ -140,13 +131,13 @@ async function apiFetch<T>(
   token?: string | null,
 ): Promise<T> {
   const headers: Record<string, string> = {
-    "x-demo-user": persona,
+    'x-demo-user': persona,
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
   if (init?.body !== undefined) {
-    headers["Content-Type"] = "application/json";
+    headers['Content-Type'] = 'application/json';
   }
 
   const res = await fetch(`${API_URL}${path}`, {
@@ -159,63 +150,42 @@ async function apiFetch<T>(
   const data = await res.json();
   if (!res.ok) {
     if (Array.isArray(data.issues) && data.issues.length > 0) {
-      const details = data.issues.map(formatIssue).join(" ");
+      const details = data.issues.map(formatIssue).join(' ');
       throw new Error(details);
     }
-    throw new Error(
-      data.message ?? data.error ?? `Request failed (${res.status})`,
-    );
+    throw new Error(data.message ?? data.error ?? `Request failed (${res.status})`);
   }
   return data as T;
 }
 
 export const api = {
   ldapLogin: (username: string, password: string) =>
-    apiFetch<{ token: string; user: AuthUser }>(
-      "/api/auth/ldap/login",
-      "requester",
-      {
-        method: "POST",
-        body: JSON.stringify({ username, password }),
-      },
-    ),
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/ldap/login', 'requester', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
   samlCallback: (samlResponse: string) =>
-    apiFetch<{ token: string; user: AuthUser }>(
-      "/api/auth/saml/callback",
-      "requester",
-      {
-        method: "POST",
-        body: JSON.stringify({ samlResponse }),
-      },
-    ),
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/saml/callback', 'requester', {
+      method: 'POST',
+      body: JSON.stringify({ samlResponse }),
+    }),
   logout: (p: Persona, token?: string | null) =>
-    apiFetch<{ ok: boolean }>("/api/auth/logout", p, { method: "POST" }, token),
-  getMe: (p: Persona, token?: string | null) =>
-    apiFetch<AuthUser>("/api/me", p, undefined, token),
+    apiFetch<{ ok: boolean }>('/api/auth/logout', p, { method: 'POST' }, token),
+  getMe: (p: Persona, token?: string | null) => apiFetch<AuthUser>('/api/me', p, undefined, token),
   getCatalog: (p: Persona, token?: string | null) =>
-    apiFetch<{ blueprints: CatalogBlueprint[] }>(
-      "/api/catalog",
-      p,
-      undefined,
-      token,
-    ),
+    apiFetch<{ blueprints: CatalogBlueprint[] }>('/api/catalog', p, undefined, token),
   getQuotas: (p: Persona, token?: string | null) =>
-    apiFetch<{ quotas: TeamQuota[] }>("/api/quotas", p, undefined, token),
+    apiFetch<{ quotas: TeamQuota[] }>('/api/quotas', p, undefined, token),
   updateQuota: (
     p: Persona,
     teamId: string,
-    body: {
-      max_vms?: number;
-      max_vcpu?: number;
-      max_ram_gb?: number;
-      max_disk_gb?: number;
-    },
+    body: { max_vms?: number; max_vcpu?: number; max_ram_gb?: number; max_disk_gb?: number },
     token?: string | null,
   ) =>
     apiFetch<{ quota: TeamQuota }>(
       `/api/quotas/${teamId}`,
       p,
-      { method: "PATCH", body: JSON.stringify(body) },
+      { method: 'PATCH', body: JSON.stringify(body) },
       token,
     ),
   getRequests: (p: Persona, token?: string | null, limit = 25, offset = 0) =>
@@ -226,14 +196,9 @@ export const api = {
       token,
     ),
   listAuditLogs: (p: Persona, token?: string | null) =>
-    apiFetch<{ logs: AuditLogEntry[] }>("/api/audit-logs", p, undefined, token),
+    apiFetch<{ logs: AuditLogEntry[] }>('/api/audit-logs', p, undefined, token),
   listApprovalPolicies: (p: Persona, token?: string | null) =>
-    apiFetch<{ policies: ApprovalPolicy[] }>(
-      "/api/approval-policies",
-      p,
-      undefined,
-      token,
-    ),
+    apiFetch<{ policies: ApprovalPolicy[] }>('/api/approval-policies', p, undefined, token),
   updateApprovalPolicy: (
     p: Persona,
     id: number,
@@ -248,7 +213,7 @@ export const api = {
     apiFetch<{ policy: ApprovalPolicy }>(
       `/api/approval-policies/${id}`,
       p,
-      { method: "PATCH", body: JSON.stringify(body) },
+      { method: 'PATCH', body: JSON.stringify(body) },
       token,
     ),
   getRequestDetail: (p: Persona, id: number, token?: string | null) =>
@@ -263,7 +228,7 @@ export const api = {
     body: {
       blueprintId: string;
       vmName: string;
-      environment: "dev" | "staging" | "prod";
+      environment: 'dev' | 'staging' | 'prod';
       vcpu: number;
       ramGb: number;
       diskGb: number;
@@ -272,29 +237,24 @@ export const api = {
     token?: string | null,
   ) =>
     apiFetch<{ request: InfraRequest }>(
-      "/api/requests",
+      '/api/requests',
       p,
-      { method: "POST", body: JSON.stringify(body) },
+      { method: 'POST', body: JSON.stringify(body) },
       token,
     ),
   approveRequest: (p: Persona, id: number, token?: string | null) =>
-    apiFetch(`/api/requests/${id}/approve`, p, { method: "POST" }, token),
-  rejectRequest: (
-    p: Persona,
-    id: number,
-    reason: string,
-    token?: string | null,
-  ) =>
+    apiFetch(`/api/requests/${id}/approve`, p, { method: 'POST' }, token),
+  rejectRequest: (p: Persona, id: number, reason: string, token?: string | null) =>
     apiFetch(
       `/api/requests/${id}/reject`,
       p,
-      { method: "POST", body: JSON.stringify({ reason }) },
+      { method: 'POST', body: JSON.stringify({ reason }) },
       token,
     ),
   destroyRequest: (p: Persona, id: number, token?: string | null) =>
-    apiFetch(`/api/requests/${id}/destroy`, p, { method: "POST" }, token),
+    apiFetch(`/api/requests/${id}/destroy`, p, { method: 'POST' }, token),
   listUsers: (p: Persona, token?: string | null) =>
-    apiFetch<{ users: PortalUser[] }>("/api/users", p, undefined, token),
+    apiFetch<{ users: PortalUser[] }>('/api/users', p, undefined, token),
   createUser: (
     p: Persona,
     body: {
@@ -308,9 +268,9 @@ export const api = {
     token?: string | null,
   ) =>
     apiFetch<{ user: PortalUser }>(
-      "/api/users",
+      '/api/users',
       p,
-      { method: "POST", body: JSON.stringify(body) },
+      { method: 'POST', body: JSON.stringify(body) },
       token,
     ),
   updateUser: (
@@ -322,9 +282,9 @@ export const api = {
     apiFetch<{ user: PortalUser }>(
       `/api/users/${id}`,
       p,
-      { method: "PATCH", body: JSON.stringify(body) },
+      { method: 'PATCH', body: JSON.stringify(body) },
       token,
     ),
   deleteUser: (p: Persona, id: string, token?: string | null) =>
-    apiFetch(`/api/users/${id}`, p, { method: "DELETE" }, token),
+    apiFetch(`/api/users/${id}`, p, { method: 'DELETE' }, token),
 };
