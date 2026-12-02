@@ -9,7 +9,7 @@ A self-service infrastructure provisioning portal (similar to VMware vRealize Au
 | Deliverable                                | Location                                                                                                                              |
 | :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
 | **Source Code & Tests**                    | `backend/`, `frontend/`                                                                                                               |
-| **Submission & Reviewer Guide (PDF + MD)** | [InfraPortal-Submission-Guide.pdf](InfraPortal-Submission-Guide.pdf) & [docs/SUBMISSION_GUIDE.md](docs/SUBMISSION_GUIDE.md)           |
+| **Submission & Reviewer Guide (PDF + MD)** | [infra-management-tool-guide.pdf](../infra-management-tool-guide.pdf) & [docs/SUBMISSION_GUIDE.md](docs/SUBMISSION_GUIDE.md)       |
 | **Architecture Diagram & Justification**   | [docs/architecture.md](docs/architecture.md) (also embedded below)                                                                    |
 | **Deployment & Live Integration Guide**    | This [README.md](README.md) & [docs/live-integrations.md](docs/live-integrations.md)                                                  |
 | **Demo Walkthrough**                       | Step-by-step section below                                                                                                            |
